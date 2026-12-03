@@ -402,13 +402,15 @@ export type ClientError =
   | InvalidBaseUrlError
   | InvalidTimeoutError
 
-function isFetchErrorOfKind(error: unknown, kinds: string[]): boolean {
-  return (
+const brandOf = (error: object): unknown =>
+  (error as { [errorBrand]?: unknown })[errorBrand]
+
+const makeErrorGuard =
+  <T>(...kinds: readonly string[]) =>
+  (error: unknown): error is T =>
     typeof error === 'object' &&
     error !== null &&
-    kinds.includes((error as { [errorBrand]?: unknown })[errorBrand] as string)
-  )
-}
+    kinds.includes(brandOf(error) as string)
 
 export function isClientError(error: unknown): error is ClientError {
   return (
@@ -418,79 +420,45 @@ export function isClientError(error: unknown): error is ClientError {
   )
 }
 
-export function isHttpError(error: unknown): error is HttpError {
-  return isFetchErrorOfKind(error, ['HttpError'])
-}
+export const isHttpError = makeErrorGuard<HttpError>('HttpError')
 
-export function isNetworkError(error: unknown): error is NetworkError {
-  return isFetchErrorOfKind(error, ['NetworkError'])
-}
+export const isNetworkError = makeErrorGuard<NetworkError>('NetworkError')
 
-export function isAbortError(error: unknown): error is AbortError {
-  return isFetchErrorOfKind(error, ['AbortError'])
-}
+export const isAbortError = makeErrorGuard<AbortError>('AbortError')
 
-export function isTimeoutError(error: unknown): error is TimeoutError {
-  return isFetchErrorOfKind(error, ['TimeoutError'])
-}
+export const isTimeoutError = makeErrorGuard<TimeoutError>('TimeoutError')
 
-export function isSerializationError(
-  error: unknown
-): error is SerializationError {
-  return isFetchErrorOfKind(error, ['SerializationError'])
-}
+export const isSerializationError =
+  makeErrorGuard<SerializationError>('SerializationError')
 
-export function isSchemaValidationError(
-  error: unknown
-): error is SchemaValidationError {
-  return isFetchErrorOfKind(error, [
-    'SchemaValidationError',
-    'ContractValidationError',
-  ])
-}
+export const isSchemaValidationError = makeErrorGuard<SchemaValidationError>(
+  'SchemaValidationError',
+  'ContractValidationError'
+)
 
-export function isContractValidationError(
-  error: unknown
-): error is ContractValidationError {
-  return isFetchErrorOfKind(error, ['ContractValidationError'])
-}
+export const isContractValidationError =
+  makeErrorGuard<ContractValidationError>('ContractValidationError')
 
-export function isInvalidContractError(
-  error: unknown
-): error is InvalidContractError {
-  return isFetchErrorOfKind(error, ['InvalidContractError'])
-}
+export const isInvalidContractError = makeErrorGuard<InvalidContractError>(
+  'InvalidContractError'
+)
 
-export function isPathParameterError(
-  error: unknown
-): error is PathParameterError {
-  return isFetchErrorOfKind(error, ['PathParameterError'])
-}
+export const isPathParameterError =
+  makeErrorGuard<PathParameterError>('PathParameterError')
 
-export function isMiddlewareError(error: unknown): error is MiddlewareError {
-  return isFetchErrorOfKind(error, ['MiddlewareError'])
-}
+export const isMiddlewareError =
+  makeErrorGuard<MiddlewareError>('MiddlewareError')
 
-export function isInvalidSchemaError(
-  error: unknown
-): error is InvalidSchemaError {
-  return isFetchErrorOfKind(error, ['InvalidSchemaError'])
-}
+export const isInvalidSchemaError =
+  makeErrorGuard<InvalidSchemaError>('InvalidSchemaError')
 
-export function isAsyncSchemaValidationError(
-  error: unknown
-): error is AsyncSchemaValidationError {
-  return isFetchErrorOfKind(error, ['AsyncSchemaValidationError'])
-}
+export const isAsyncSchemaValidationError =
+  makeErrorGuard<AsyncSchemaValidationError>('AsyncSchemaValidationError')
 
-export function isInvalidBaseUrlError(
-  error: unknown
-): error is InvalidBaseUrlError {
-  return isFetchErrorOfKind(error, ['InvalidBaseUrlError'])
-}
+export const isInvalidBaseUrlError = makeErrorGuard<InvalidBaseUrlError>(
+  'InvalidBaseUrlError'
+)
 
-export function isInvalidTimeoutError(
-  error: unknown
-): error is InvalidTimeoutError {
-  return isFetchErrorOfKind(error, ['InvalidTimeoutError'])
-}
+export const isInvalidTimeoutError = makeErrorGuard<InvalidTimeoutError>(
+  'InvalidTimeoutError'
+)

@@ -6,7 +6,7 @@ import { neverSettlingFetch } from '../../testing/stubs'
 import {
   createCombinedSignal,
   createPreAbortedRequestError,
-  isAbortError,
+  isAbortErrorByName,
   normalizeExecutionError,
   sleep,
 } from '.'
@@ -145,15 +145,15 @@ describe('request abort helpers', () => {
     combined.cleanup()
   })
 
-  it('identifies AbortError-shaped errors', () => {
+  it('identifies AbortError-shaped errors by name', () => {
     expect(
-      isAbortError(
+      isAbortErrorByName(
         Object.assign(new Error('stop'), {
           name: 'AbortError',
         })
       )
     ).toBe(true)
-    expect(isAbortError(new Error('stop'))).toBe(false)
+    expect(isAbortErrorByName(new Error('stop'))).toBe(false)
   })
 
   it('TimeoutError carries the request method, url and timeoutMs', async () => {

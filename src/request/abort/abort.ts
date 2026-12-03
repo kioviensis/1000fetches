@@ -46,7 +46,7 @@ export function normalizeExecutionError(
         })
   }
 
-  if (isAbortError(lastError)) {
+  if (isAbortErrorByName(lastError)) {
     if (lastError instanceof AbortError && lastError.reason !== undefined) {
       return lastError
     }
@@ -216,7 +216,7 @@ export function readSignalReason(signal: AbortSignal | undefined): unknown {
   }
 }
 
-export function isAbortError(error: unknown): boolean {
+export function isAbortErrorByName(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError'
 }
 

@@ -6,7 +6,7 @@ import {
 } from '../../errors/handling'
 import {
   createPreAbortedRequestError,
-  isAbortError,
+  isAbortErrorByName,
   isSignalAborted,
   raceAbortSignal,
   readSignalReason,
@@ -69,7 +69,7 @@ export async function applyRequestMiddleware<TBody>({
       throw createPreAbortedRequestError(readSignalReason(signal))
     }
 
-    if (isMiddlewareError(error) || isAbortError(error)) {
+    if (isMiddlewareError(error) || isAbortErrorByName(error)) {
       throw error
     }
 
@@ -135,7 +135,7 @@ export async function applyResponseMiddleware<TResponse>({
       throw createPreAbortedRequestError(readSignalReason(signal))
     }
 
-    if (isMiddlewareError(error) || isAbortError(error)) {
+    if (isMiddlewareError(error) || isAbortErrorByName(error)) {
       throw error
     }
 

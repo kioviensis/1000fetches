@@ -1,7 +1,7 @@
 import { HttpError, NetworkError, isNetworkError } from '../../errors'
 import type { CustomFetch, ResponseType } from '../../types'
 import { createStandardizedError } from '../../errors/handling'
-import { isAbortError } from '../abort'
+import { isAbortErrorByName } from '../abort'
 
 export async function fetchWithNetworkError(
   fetchImplementation: CustomFetch,
@@ -16,7 +16,10 @@ export async function fetchWithNetworkError(
       'Network request failed'
     )
 
-    if (isAbortError(standardizedError) || isNetworkError(standardizedError)) {
+    if (
+    isAbortErrorByName(standardizedError) ||
+    isNetworkError(standardizedError)
+  ) {
       throw standardizedError
     }
 
