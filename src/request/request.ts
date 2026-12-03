@@ -201,7 +201,17 @@ export async function executeHttpRequestWithRetry<TResponse>({
         }
 
         cleanupSignal()
-        await sleep(delay, chainController.signal)
+        try {
+          await sleep(delay, chainController.signal)
+        } catch (sleepError) {
+          throw normalizeExecutionError(sleepError, {
+            didTimeout,
+            finalSignal,
+            method,
+            timeout,
+            url,
+          })
+        }
       } finally {
         cleanupSignal()
       }

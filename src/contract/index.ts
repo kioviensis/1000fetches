@@ -2,7 +2,7 @@ import {
   ContractValidationError,
   HttpError,
   InvalidContractError,
-  InvalidSchemaError,
+  isInvalidSchemaError,
   isSchemaValidationError,
 } from '../errors'
 import type { SchemaValidator } from '../schema'
@@ -253,7 +253,7 @@ async function validateResponseContract<S extends Schema>(
       response.data
     )) as InferSchemaOutput<S>
   } catch (error) {
-    if (error instanceof InvalidSchemaError) {
+    if (isInvalidSchemaError(error)) {
       throw error
     }
 

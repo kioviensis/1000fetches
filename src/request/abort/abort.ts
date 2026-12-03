@@ -1,13 +1,9 @@
 import {
   AbortError,
-  HttpError,
   InvalidTimeoutError,
-  MiddlewareError,
-  NetworkError,
-  PathParameterError,
-  SchemaValidationError,
-  SerializationError,
   TimeoutError,
+  isAbortError as isBrandedAbortError,
+  isClientError,
 } from '../../errors'
 import { createStandardizedError } from '../../errors/handling'
 
@@ -237,13 +233,5 @@ function createAbortError(reason: unknown): Error {
 }
 
 function isSemanticError(error: Error): boolean {
-  return (
-    error instanceof HttpError ||
-    error instanceof NetworkError ||
-    error instanceof SerializationError ||
-    error instanceof TimeoutError ||
-    error instanceof MiddlewareError ||
-    error instanceof SchemaValidationError ||
-    error instanceof PathParameterError
-  )
+  return isClientError(error) && !isBrandedAbortError(error)
 }

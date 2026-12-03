@@ -218,7 +218,8 @@ export function createHttpRequest<TSerializedBody = unknown>(
       requestContext.url = appendRequestQueryParams(
         requestContext.url,
         requestContext.params,
-        customSerializeParams
+        customSerializeParams,
+        { method: requestContext.method, url: requestContext.url }
       )
       errorContext.url = requestContext.url
 

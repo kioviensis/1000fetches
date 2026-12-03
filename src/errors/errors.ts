@@ -381,11 +381,35 @@ Base URL: ${baseUrl}`
   }
 }
 
+export type ClientError =
+  | HttpError
+  | NetworkError
+  | AbortError
+  | TimeoutError
+  | SerializationError
+  | SchemaValidationError
+  | ContractValidationError
+  | InvalidContractError
+  | InvalidSchemaError
+  | AsyncSchemaValidationError
+  | PathParameterError
+  | MiddlewareError
+  | InvalidBaseUrlError
+  | InvalidTimeoutError
+
 function isFetchErrorOfKind(error: unknown, kinds: string[]): boolean {
   return (
     typeof error === 'object' &&
     error !== null &&
     kinds.includes((error as { [errorBrand]?: unknown })[errorBrand] as string)
+  )
+}
+
+export function isClientError(error: unknown): error is ClientError {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    typeof (error as { [errorBrand]?: unknown })[errorBrand] === 'string'
   )
 }
 

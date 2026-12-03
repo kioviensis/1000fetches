@@ -24,6 +24,7 @@ const rootExports = [
   'createSchemaValidator',
   'isAbortError',
   'isAsyncSchemaValidationError',
+  'isClientError',
   'isContractValidationError',
   'isHttpError',
   'isInvalidBaseUrlError',

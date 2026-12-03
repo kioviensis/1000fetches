@@ -41,19 +41,24 @@ export function sanitizeFetchOptions(
   return safeOptions
 }
 
-export function serializeQueryParams(params: RequestParamsType): string {
+type SerializationContext = { method?: string; url?: string }
+
+export function serializeQueryParams(
+  params: RequestParamsType,
+  context?: SerializationContext
+): string {
   const searchParams = new URLSearchParams()
 
   for (const [key, value] of Object.entries(params)) {
     if (Array.isArray(value)) {
       for (const item of value) {
         if (item !== undefined && item !== null) {
-          assertFiniteQueryValue(key, item)
+          assertFiniteQueryValue(key, item, context)
           searchParams.append(key, serializeQueryValue(item))
         }
       }
     } else if (value !== undefined && value !== null) {
-      assertFiniteQueryValue(key, value)
+      assertFiniteQueryValue(key, value, context)
       searchParams.append(
         key,
         serializeQueryValue(value as string | number | boolean | Date)
@@ -64,7 +69,10 @@ export function serializeQueryParams(params: RequestParamsType): string {
   return searchParams.toString()
 }
 
-export function serializeRequestBody(body: unknown): {
+export function serializeRequestBody(
+  body: unknown,
+  context?: SerializationContext
+): {
   body: BodyInit
   contentType?: string
 } {
@@ -77,7 +85,9 @@ export function serializeRequestBody(body: unknown): {
 
   if (bodyTag === '[object SharedArrayBuffer]') {
     throw new SerializationError(
-      'SharedArrayBuffer is not serializable as a request body'
+      'SharedArrayBuffer is not serializable as a request body',
+      undefined,
+      context
     )
   }
 
@@ -105,7 +115,8 @@ export function serializeRequestBody(body: unknown): {
     } catch (error) {
       throw new SerializationError(
         createErrorMessage('Failed to serialize request body', error),
-        error instanceof Error ? error : undefined
+        error instanceof Error ? error : undefined,
+        context
       )
     }
   }
@@ -115,7 +126,9 @@ export function serializeRequestBody(body: unknown): {
   }
 
   throw new SerializationError(
-    `Request body of type ${bodyTag} is not serializable`
+    `Request body of type ${bodyTag} is not serializable`,
+    undefined,
+    context
   )
 }
 
@@ -123,10 +136,16 @@ export function isReplayableBody(body: BodyInit | null | undefined): boolean {
   return !(body instanceof ReadableStream)
 }
 
-function assertFiniteQueryValue(key: string, value: unknown): void {
+function assertFiniteQueryValue(
+  key: string,
+  value: unknown,
+  context?: SerializationContext
+): void {
   if (typeof value === 'number' && !Number.isFinite(value)) {
     throw new SerializationError(
-      `Query parameter "${key}" must be a finite number`
+      `Query parameter "${key}" must be a finite number`,
+      undefined,
+      context
     )
   }
 }

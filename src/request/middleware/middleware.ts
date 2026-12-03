@@ -1,4 +1,4 @@
-import { MiddlewareError } from '../../errors'
+import { MiddlewareError, isMiddlewareError } from '../../errors'
 import type { HttpMethod, RequestContext, ResponseType } from '../../types'
 import {
   createErrorMessage,
@@ -69,7 +69,7 @@ export async function applyRequestMiddleware<TBody>({
       throw createPreAbortedRequestError(readSignalReason(signal))
     }
 
-    if (error instanceof MiddlewareError || isAbortError(error)) {
+    if (isMiddlewareError(error) || isAbortError(error)) {
       throw error
     }
 
@@ -135,7 +135,7 @@ export async function applyResponseMiddleware<TResponse>({
       throw createPreAbortedRequestError(readSignalReason(signal))
     }
 
-    if (error instanceof MiddlewareError || isAbortError(error)) {
+    if (isMiddlewareError(error) || isAbortError(error)) {
       throw error
     }
 

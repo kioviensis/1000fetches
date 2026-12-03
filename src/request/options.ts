@@ -79,7 +79,8 @@ export function resolveRequestOptions<
 export function appendRequestQueryParams(
   url: string,
   params: RequestParamsType | undefined,
-  serializeParams: SerializeParams | undefined
+  serializeParams: SerializeParams | undefined,
+  context?: { method?: string; url?: string }
 ): string {
   if (!params) {
     return url
@@ -87,7 +88,7 @@ export function appendRequestQueryParams(
 
   const queryString = serializeParams
     ? serializeParams(params)
-    : serializeQueryParams(params)
+    : serializeQueryParams(params, context)
 
   return queryString ? appendQueryString(url, queryString) : url
 }
@@ -110,7 +111,9 @@ export function createRequestInit<TBody>({
   if (method === 'GET' || method === 'HEAD') {
     if (context.body !== undefined && context.body !== null) {
       throw new SerializationError(
-        `Request body is not allowed with ${method} requests`
+        `Request body is not allowed with ${method} requests`,
+        undefined,
+        { method, url: context.url }
       )
     }
 
@@ -119,7 +122,8 @@ export function createRequestInit<TBody>({
 
   const serializedBody = serializeHttpRequestBody(
     context.body as TBody,
-    serializeBody
+    serializeBody,
+    { method, url: context.url }
   )
   requestInit.body = serializedBody.body
 
@@ -198,10 +202,11 @@ function mergeRequestFetchOptions<TBody, TParams extends RequestParamsType>(
 
 function serializeHttpRequestBody<TBody>(
   body: TBody,
-  serializeBody: SerializeBody<TBody> | undefined
+  serializeBody: SerializeBody<TBody> | undefined,
+  context?: { method?: string; url?: string }
 ): { body: BodyInit; contentType?: string } {
   if (!serializeBody) {
-    return serializeRequestBody(body)
+    return serializeRequestBody(body, context)
   }
 
   const serializedBody = serializeBody(body)
