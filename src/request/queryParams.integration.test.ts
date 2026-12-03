@@ -255,6 +255,7 @@ it('rejects NaN query parameters before fetch', async () => {
   expect(error).toBeInstanceOf(SerializationError)
   expect((error as SerializationError).message).toContain('page')
   expect((error as SerializationError).message).toContain('finite')
+  expect((error as SerializationError).stage).toBe('query')
   expect(fetchMock).not.toHaveBeenCalled()
 })
 

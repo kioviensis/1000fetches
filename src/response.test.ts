@@ -83,8 +83,10 @@ it('attaches request context to response serialization errors', async () => {
     status?: number
     method?: string
     url?: string
+    stage?: 'query' | 'body' | 'response'
   }
   expect(serialized.status).toBe(200)
   expect(serialized.method).toBe('GET')
   expect(serialized.url).toBe('https://api.example.com/data')
+  expect(serialized.stage).toBe('response')
 })

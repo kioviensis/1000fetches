@@ -526,6 +526,7 @@ describe('Request Body Hardening', () => {
     expect(error).toBeInstanceOf(SerializationError)
     expect((error as SerializationError).method).toBe('GET')
     expect((error as SerializationError).url).toContain('/users')
+    expect((error as SerializationError).stage).toBe('body')
   })
 
   it('attaches method and url context to a failed body serialization', async () => {
@@ -540,6 +541,7 @@ describe('Request Body Hardening', () => {
       .catch((cause: unknown) => cause)
 
     expect(error).toBeInstanceOf(SerializationError)
+    expect((error as SerializationError).stage).toBe('body')
     expect((error as SerializationError).message).toContain(
       'Failed to serialize request body'
     )

@@ -1,6 +1,6 @@
 import { expectTypeOf } from 'expect-type'
 import { HttpResponse, http } from 'msw'
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
 import { createHttpClient } from '../../client'
@@ -869,4 +869,75 @@ it('preserves the caller reason when aborting during the backoff window', async 
   } finally {
     vi.useRealTimers()
   }
+})
+
+describe('pre-parse retry decisions', () => {
+  it('does not read the body of a retryable failure before retrying', async () => {
+    const readsAtFetch: number[] = []
+    let reads = 0
+    const countingBody = () => {
+      const source = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"error":"server"}'))
+          controller.close()
+        },
+      })
+      return source.pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, controller) {
+            reads += 1
+            controller.enqueue(chunk)
+          },
+        })
+      )
+    }
+
+    const retryClient = createHttpClient({
+      baseUrl: 'https://api.example.com',
+      fetch: (async () => {
+        readsAtFetch.push(reads)
+        return new Response(countingBody(), {
+          status: 500,
+          headers: { 'content-type': 'application/json' },
+        })
+      }) as typeof fetch,
+      retry: { maxRetries: 1, retryDelay: 1, retryStatusCodes: [500] },
+    })
+
+    const error = await retryClient
+      .get('/pre-parse-skip')
+      .catch((cause: unknown) => cause)
+
+    expect(error).toBeInstanceOf(HttpError)
+    expect((error as HttpError).data).toEqual({ error: 'server' })
+    expect(readsAtFetch).toEqual([0, 0])
+  })
+
+  it('parses the failure body when a custom shouldRetry can inspect it', async () => {
+    const seenData: unknown[] = []
+    const retryClient = createHttpClient({
+      baseUrl: 'https://api.example.com',
+      fetch: (async () =>
+        new Response('{"error":"server"}', {
+          status: 500,
+          headers: { 'content-type': 'application/json' },
+        })) as typeof fetch,
+      retry: {
+        maxRetries: 1,
+        retryDelay: 1,
+        retryStatusCodes: [500],
+        shouldRetry: (retryError: Error) => {
+          seenData.push((retryError as HttpError).data)
+          return true
+        },
+      },
+    })
+
+    const error = await retryClient
+      .get('/custom-should-retry')
+      .catch((cause: unknown) => cause)
+
+    expect(error).toBeInstanceOf(HttpError)
+    expect(seenData).toEqual([{ error: 'server' }])
+  })
 })
