@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { jsonHeaders } from '../../testing/helpers'
 
 import { createHttpClient } from '../../client'
 import {
@@ -8,8 +9,6 @@ import {
   TimeoutError,
 } from '../../errors'
 import { expectRequestFailure, neverSettlingFetch } from '../../testing/stubs'
-
-const jsonHeaders = { 'content-type': 'application/json' }
 
 type ErrorContext = { url: string; method: string }
 type ErrorObserver = (error: Error, context: ErrorContext) => void
@@ -32,7 +31,7 @@ it('observes HttpError failures with the request context', async () => {
     }) as ErrorObserver,
   })
 
-  const callerError = await expectRequestFailure(client.get('/users'))
+  const callerError = await expectRequestFailure<HttpError>(client.get('/users'))
 
   expect(observed).toHaveLength(1)
   expect(observed[0]?.error).toBeInstanceOf(HttpError)
@@ -40,7 +39,7 @@ it('observes HttpError failures with the request context', async () => {
   expect(observed[0]?.context.url).toContain('/users')
   expect(observed[0]?.context.method).toBe('GET')
   expect(callerError).toBeInstanceOf(HttpError)
-  expect((callerError as HttpError).status).toBe(500)
+  expect(callerError.status).toBe(500)
 })
 
 it('observes TimeoutError failures', async () => {
@@ -96,11 +95,11 @@ it('contains a throwing onErrorMiddleware observer and keeps the original error'
     ],
   })
 
-  const error = await expectRequestFailure(client.get('/users'))
+  const error = await expectRequestFailure<Error>(client.get('/users'))
 
   expect(secondObserver).toHaveBeenCalledTimes(1)
   expect(error).toBeInstanceOf(HttpError)
-  expect((error as Error).message).not.toContain('observer bug')
+  expect(error.message).not.toContain('observer bug')
 })
 
 it('observes pre-send failures from missing path parameters', async () => {

@@ -2,6 +2,7 @@ import { expectTypeOf } from 'expect-type'
 import { HttpResponse, http } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { jsonHeaders } from '../../testing/helpers'
 
 import { createHttpClient } from '../../client'
 import {
@@ -18,9 +19,7 @@ import { server } from '../../testing/setup'
 import { ResponseType } from '../../types'
 
 describe('retry config validation', () => {
-  const jsonHeaders = { 'content-type': 'application/json' }
-
-  it('rejects a negative maxRetries as InvalidRetryConfigError', async () => {
+    it('rejects a negative maxRetries as InvalidRetryConfigError', async () => {
     const retryClient = createHttpClient({
       baseUrl: 'https://api.example.com',
       fetch: (async () =>
@@ -607,8 +606,6 @@ it('lets custom shouldRetry override the built-in policy', async () => {
 })
 
 it('stops retrying when Retry-After exceeds the max retry delay', async () => {
-  vi.useFakeTimers()
-
   let callCount = 0
   const retryClient = createHttpClient({
     baseUrl: 'https://api.example.com',
@@ -638,21 +635,16 @@ it('stops retrying when Retry-After exceeds the max retry delay', async () => {
     },
   })
 
-  try {
-    const request = retryClient.get('/retry-after-exceeds-max-delay')
-    await vi.advanceTimersByTimeAsync(10_000)
-
-    const error = await request.then(
+  const error = await retryClient
+    .get('/retry-after-exceeds-max-delay')
+    .then(
       () => undefined,
       (caught: unknown) => caught
     )
 
-    expect(error).toBeInstanceOf(HttpError)
-    expect((error as HttpError).status).toBe(500)
-    expect(callCount).toBe(1)
-  } finally {
-    vi.useRealTimers()
-  }
+  expect(error).toBeInstanceOf(HttpError)
+  expect((error as HttpError).status).toBe(500)
+  expect(callCount).toBe(1)
 })
 
 it('treats a throwing shouldRetry as no retry', async () => {
@@ -853,7 +845,7 @@ it('cancels the response body of a failed attempt before the backoff', async () 
   expect(events[1]).toBe('fetch-2')
 })
 
-it('should throw TimeoutError when request exceeds timeout', async () => {
+it('rejects with TimeoutError at the deadline when fetch ignores the abort signal', async () => {
   vi.useFakeTimers()
 
   const timeoutClient = createHttpClient({

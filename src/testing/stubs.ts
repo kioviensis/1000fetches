@@ -49,13 +49,13 @@ export function signalWithThrowingReasonGetter(): {
   }
 }
 
-export async function expectRequestFailure(
+export async function expectRequestFailure<E = Error>(
   promise: PromiseLike<unknown>
-): Promise<unknown> {
+): Promise<E> {
   try {
     await promise
   } catch (error) {
-    return error
+    return error as E
   }
 
   expect.fail('request resolved but a rejection was expected')

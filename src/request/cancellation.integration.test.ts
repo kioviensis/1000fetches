@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { delay, jsonHeaders } from '../testing/helpers'
 
 import { createHttpClient } from '../client'
 import { AbortError, HttpError, TimeoutError } from '../errors'
@@ -10,10 +11,6 @@ import {
 } from '../testing/stubs'
 
 const encoder = new TextEncoder()
-
-const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
-
-const jsonHeaders = { 'content-type': 'application/json' }
 
 it('does not fabricate client deadline metadata when the caller pre-aborts with a TimeoutError reason', async () => {
   const callerError = new TimeoutError('caller-side deadline', undefined, {
@@ -34,12 +31,12 @@ it('does not fabricate client deadline metadata when the caller pre-aborts with 
     timeout: 10_000,
   })
 
-  const error = await expectRequestFailure(
+  const error = await expectRequestFailure<AbortError>(
     client.get('/users', { signal: controller.signal })
   )
 
   expect(error).toBeInstanceOf(AbortError)
-  expect((error as AbortError).reason).toBe(callerError)
+  expect(error.reason).toBe(callerError)
 })
 
 it('does not fabricate client deadline metadata when the caller aborts with a TimeoutError reason during response middleware', async () => {
@@ -66,12 +63,12 @@ it('does not fabricate client deadline metadata when the caller aborts with a Ti
 
   setTimeout(() => controller.abort(callerError), 10)
 
-  const error = await expectRequestFailure(
+  const error = await expectRequestFailure<AbortError>(
     client.get('/users', { signal: controller.signal })
   )
 
   expect(error).toBeInstanceOf(AbortError)
-  expect((error as AbortError).reason).toBe(callerError)
+  expect(error.reason).toBe(callerError)
 })
 
 const hangingJsonBody = () =>
@@ -110,9 +107,9 @@ it('rejects with the caller reason object when the caller aborts during a slow b
   await delay(30)
   controller.abort(reason)
 
-  const error = await expectRequestFailure(pending)
+  const error = await expectRequestFailure<AbortError>(pending)
   expect(error).toBeInstanceOf(AbortError)
-  expect((error as AbortError).reason).toBe(reason)
+  expect(error.reason).toBe(reason)
 })
 
 it('cancels the late response body when the fetch settles after the caller aborted', async () => {
@@ -121,7 +118,7 @@ it('cancels the late response body when the fetch settles after the caller abort
   const client = createHttpClient({
     baseUrl: 'https://api.example.com',
     fetch: (async () => {
-      await delay(150)
+      await delay(400)
       return new Response(body, { status: 200, headers: jsonHeaders })
     }) as typeof fetch,
     timeout: 1_000,
@@ -133,9 +130,9 @@ it('cancels the late response body when the fetch settles after the caller abort
     await delay(10)
     controller.abort({ code: 'LEFT_THE_PAGE' })
 
-    const error = await expectRequestFailure(pending)
+    const error = await expectRequestFailure<AbortError>(pending)
     expect(error).toBeInstanceOf(AbortError)
-    expect((error as AbortError).reason).toEqual({
+    expect(error.reason).toEqual({
       code: 'LEFT_THE_PAGE',
     })
 
@@ -158,9 +155,9 @@ it('keeps the caller custom object as the AbortError reason when the caller abor
   await delay(20)
   controller.abort(reason)
 
-  const error = await expectRequestFailure(pending)
+  const error = await expectRequestFailure<AbortError>(pending)
   expect(error).toBeInstanceOf(AbortError)
-  expect((error as AbortError).reason).toBe(reason)
+  expect(error.reason).toBe(reason)
 })
 
 it('keeps the caller Error message when the caller aborts mid-flight', async () => {
@@ -175,9 +172,9 @@ it('keeps the caller Error message when the caller aborts mid-flight', async () 
   await delay(20)
   controller.abort(new Error('user navigated away'))
 
-  const error = await expectRequestFailure(pending)
+  const error = await expectRequestFailure<Error>(pending)
   expect(error).toBeInstanceOf(AbortError)
-  expect((error as Error).message).toContain('user navigated away')
+  expect(error.message).toContain('user navigated away')
 })
 
 it('classifies a timeout as TimeoutError when the fetch rejects with a TypeError on abort', async () => {
@@ -222,12 +219,12 @@ it('keeps the custom reason of a pre-aborted signal', async () => {
   const reason = { code: 'CANCELLED_BEFORE_START' }
   controller.abort(reason)
 
-  const error = await expectRequestFailure(
+  const error = await expectRequestFailure<AbortError>(
     client.get('/users', { signal: controller.signal })
   )
 
   expect(error).toBeInstanceOf(AbortError)
-  expect((error as AbortError).reason).toBe(reason)
+  expect(error.reason).toBe(reason)
 })
 
 it('still rejects with AbortError when the signal reason getter throws', async () => {
@@ -261,7 +258,7 @@ it('contains a failing body cancel when the fetch settles late after the caller 
   const client = createHttpClient({
     baseUrl: 'https://api.example.com',
     fetch: (async () => {
-      await delay(150)
+      await delay(400)
       return new Response(explodingBody, {
         status: 200,
         headers: jsonHeaders,
@@ -300,9 +297,9 @@ it('classifies a timeout during a slow 200 body read as TimeoutError', async () 
     timeout: 80,
   })
 
-  const error = await expectRequestFailure(client.get('/users'))
+  const error = await expectRequestFailure<TimeoutError>(client.get('/users'))
   expect(error).toBeInstanceOf(TimeoutError)
-  expect((error as TimeoutError).timeoutMs).toBe(80)
+  expect(error.timeoutMs).toBe(80)
 })
 
 it('classifies a timeout during a slow 500 body read as TimeoutError', async () => {
@@ -324,7 +321,7 @@ it('classifies a timeout during a slow 500 body read as TimeoutError', async () 
     timeout: 80,
   })
 
-  const error = await expectRequestFailure(client.get('/users'))
+  const error = await expectRequestFailure<TimeoutError>(client.get('/users'))
   expect(error).toBeInstanceOf(TimeoutError)
-  expect((error as TimeoutError).timeoutMs).toBe(80)
+  expect(error.timeoutMs).toBe(80)
 })

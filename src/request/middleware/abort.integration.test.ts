@@ -1,12 +1,9 @@
 import { expect, it, vi } from 'vitest'
+import { delay, jsonHeaders } from '../../testing/helpers'
 
 import { createHttpClient } from '../../client'
 import { AbortError, HttpError, MiddlewareError } from '../../errors'
 import { expectRequestFailure, neverSettlingFetch } from '../../testing/stubs'
-
-const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
-
-const jsonHeaders = { 'content-type': 'application/json' }
 
 it('skips request middleware side effects when the caller signal is already aborted', async () => {
   const abortReason = { code: 'ALREADY_GONE' }
@@ -21,14 +18,14 @@ it('skips request middleware side effects when the caller signal is already abor
     onRequestMiddleware: middleware,
   })
 
-  const error = await expectRequestFailure(
+  const error = await expectRequestFailure<AbortError>(
     client.get('/users', { signal: controller.signal })
   )
 
   expect(middleware).not.toHaveBeenCalled()
   expect(fetchMock).not.toHaveBeenCalled()
   expect(error).toBeInstanceOf(AbortError)
-  expect((error as AbortError).reason).toBe(abortReason)
+  expect(error.reason).toBe(abortReason)
 })
 
 it('rejects promptly with the caller reason when request middleware never settles', async () => {
@@ -49,10 +46,10 @@ it('rejects promptly with the caller reason when request middleware never settle
   await delay(20)
   controller.abort(abortReason)
 
-  const error = await expectRequestFailure(pending)
+  const error = await expectRequestFailure<AbortError>(pending)
 
   expect(error).toBeInstanceOf(AbortError)
-  expect((error as AbortError).reason).toBe(abortReason)
+  expect(error.reason).toBe(abortReason)
   expect(sideEffect).not.toHaveBeenCalled()
 })
 
@@ -63,7 +60,7 @@ it('prefers the caller abort over a request middleware that throws after the abo
     baseUrl: 'https://api.example.com',
     fetch: neverSettlingFetch,
     onRequestMiddleware: async () => {
-      await delay(20)
+      await delay(250)
       if (controller.signal.aborted) {
         throw new Error('hook blew up')
       }
@@ -72,13 +69,13 @@ it('prefers the caller abort over a request middleware that throws after the abo
 
   const abortReason = { code: 'LEFT_THE_PAGE' }
   const pending = client.get('/users', { signal: controller.signal })
-  await delay(10)
+  await delay(20)
   controller.abort(abortReason)
 
-  const error = await expectRequestFailure(pending)
+  const error = await expectRequestFailure<AbortError>(pending)
 
   expect(error).toBeInstanceOf(AbortError)
-  expect((error as AbortError).reason).toBe(abortReason)
+  expect(error.reason).toBe(abortReason)
   expect(error).not.toBeInstanceOf(MiddlewareError)
 })
 
@@ -106,10 +103,10 @@ it('stops the remaining error observers when the caller aborts mid-chain', async
   await delay(5)
   controller.abort(abortReason)
 
-  const error = await expectRequestFailure(pending)
+  const error = await expectRequestFailure<AbortError>(pending)
 
   expect(secondObserver).not.toHaveBeenCalled()
   expect(error).toBeInstanceOf(AbortError)
-  expect((error as AbortError).reason).toBe(abortReason)
+  expect(error.reason).toBe(abortReason)
   expect(error).not.toBeInstanceOf(HttpError)
 })

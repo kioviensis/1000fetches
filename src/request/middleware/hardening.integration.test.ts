@@ -1,20 +1,10 @@
 import { expect, it, vi } from 'vitest'
+import { delay, jsonHeaders, okJsonFetch } from '../../testing/helpers'
 
 import { createHttpClient } from '../../client'
 import { HttpError, TimeoutError } from '../../errors'
 import type { RequestContext, ResponseType } from '../../types'
 import { expectRequestFailure } from '../../testing/stubs'
-
-const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
-
-const jsonHeaders = { 'content-type': 'application/json' }
-
-const okJsonFetch = (body: string) =>
-  (async () =>
-    new Response(body, {
-      status: 200,
-      headers: jsonHeaders,
-    })) as typeof fetch
 
 it('ends response middleware at the request deadline', async () => {
   const client = createHttpClient({
@@ -22,7 +12,7 @@ it('ends response middleware at the request deadline', async () => {
     fetch: okJsonFetch('{"ok":true}'),
     timeout: 100,
     onResponseMiddleware: async response => {
-      await delay(200)
+      await delay(500)
       return {
         ...response,
         data: { ...(response.data as Record<string, unknown>), late: true },
@@ -30,10 +20,10 @@ it('ends response middleware at the request deadline', async () => {
     },
   })
 
-  const error = await expectRequestFailure(client.get('/users'))
+  const error = await expectRequestFailure<TimeoutError>(client.get('/users'))
 
   expect(error).toBeInstanceOf(TimeoutError)
-  expect((error as TimeoutError).timeoutMs).toBe(100)
+  expect(error.timeoutMs).toBe(100)
 })
 
 it('ends response middleware that never settles at the request deadline', async () => {
@@ -44,10 +34,10 @@ it('ends response middleware that never settles at the request deadline', async 
     onResponseMiddleware: () => new Promise<ResponseType<unknown>>(() => {}),
   })
 
-  const error = await expectRequestFailure(client.get('/users'))
+  const error = await expectRequestFailure<TimeoutError>(client.get('/users'))
 
   expect(error).toBeInstanceOf(TimeoutError)
-  expect((error as TimeoutError).timeoutMs).toBe(100)
+  expect(error.timeoutMs).toBe(100)
 })
 
 it('rejects with the transport status when response middleware forges a success status', async () => {
@@ -65,10 +55,10 @@ it('rejects with the transport status when response middleware forges a success 
     }),
   })
 
-  const error = await expectRequestFailure(client.get('/users'))
+  const error = await expectRequestFailure<HttpError>(client.get('/users'))
 
   expect(error).toBeInstanceOf(HttpError)
-  expect((error as HttpError).status).toBe(500)
+  expect(error.status).toBe(500)
 })
 
 it('still lets response middleware replace data on a successful transport status', async () => {

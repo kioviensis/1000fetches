@@ -227,7 +227,7 @@ it('should handle middleware that removes query params from URL', async () => {
   expect(response.status).toBe(200)
 })
 
-it('should handle middleware that changes URL multiple times', async () => {
+it('applies two rewrites composed inside one middleware', async () => {
   const middleware1 = vi.fn(context => {
     return {
       ...context,
@@ -269,7 +269,7 @@ it('should handle middleware that changes URL multiple times', async () => {
   expect(response.status).toBe(200)
 })
 
-it('should handle middleware that makes URL invalid', async () => {
+it('rejects a middleware URL rewrite with InvalidBaseUrlError', async () => {
   const middleware = vi.fn(context => {
     return {
       ...context,
