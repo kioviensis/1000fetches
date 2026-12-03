@@ -315,27 +315,30 @@ it('honors Retry-After, jitter, and onRetry metadata', async () => {
 })
 
 it('uses exponential backoff with increasing delays', async () => {
-  vi.useFakeTimers()
-
+  const delays: number[] = []
   const retryClient = createHttpClient({
     baseUrl: 'https://api.example.com',
+    fetch: (async () =>
+      new Response('{"error":"server"}', {
+        status: 500,
+        headers: { 'content-type': 'application/json' },
+      })) as typeof fetch,
     retry: {
       maxRetries: 2,
       retryDelay: 10,
       backoffFactor: 2,
+      onRetry: event => {
+        delays.push(event.delay)
+      },
     },
   })
 
-  try {
-    const request = retryClient.get('/backoff-test')
+  const error = await retryClient
+    .get('/backoff-test')
+    .catch((cause: unknown) => cause)
 
-    await vi.advanceTimersByTimeAsync(10)
-    await vi.advanceTimersByTimeAsync(20)
-
-    await expect(request).rejects.toThrow(HttpError)
-  } finally {
-    vi.useRealTimers()
-  }
+  expect(error).toBeInstanceOf(HttpError)
+  expect(delays).toEqual([10, 20])
 })
 
 it('retries on network errors when enabled', async () => {
@@ -646,7 +649,7 @@ it('bounds the total wait across retries with a single timeout', async () => {
   )
 
   expect(error).toBeInstanceOf(TimeoutError)
-  expect(callCount).toBeLessThan(3)
+  expect(callCount).toBe(2)
 })
 
 it('cancels the response body of a failed attempt before the backoff', async () => {

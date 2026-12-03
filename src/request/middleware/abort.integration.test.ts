@@ -95,7 +95,7 @@ it('stops the remaining error observers when the caller aborts mid-chain', async
       })) as typeof fetch,
     onErrorMiddleware: [
       async () => {
-        await delay(50)
+        await delay(250)
       },
       secondObserver,
     ],
@@ -103,7 +103,7 @@ it('stops the remaining error observers when the caller aborts mid-chain', async
 
   const abortReason = { code: 'LEFT_THE_PAGE' }
   const pending = client.get('/users', { signal: controller.signal })
-  await delay(10)
+  await delay(5)
   controller.abort(abortReason)
 
   const error = await expectRequestFailure(pending)

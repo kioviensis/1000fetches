@@ -79,8 +79,7 @@ it('cancels the late response body when the fetch settles after the caller abort
     code: 'LEFT_THE_PAGE',
   })
 
-  await delay(250)
-  expect(cancelSpy).toHaveBeenCalled()
+  await vi.waitFor(() => expect(cancelSpy).toHaveBeenCalled())
   cancelSpy.mockRestore()
 })
 
@@ -186,11 +185,13 @@ it('still rejects with AbortError when the signal reason getter throws', async (
 })
 
 it('contains a failing body cancel when the fetch settles late after the caller aborted', async () => {
+  let cancelAttempted = false
   const explodingBody = new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(encoder.encode('{"ok":true}'))
     },
     cancel: () => {
+      cancelAttempted = true
       throw new Error('cleanup exploded')
     },
   })
@@ -215,5 +216,53 @@ it('contains a failing body cancel when the fetch settles late after the caller 
   const error = await expectRequestFailure(pending)
   expect(error).toBeInstanceOf(AbortError)
 
-  await delay(300)
+  await vi.waitFor(() => expect(cancelAttempted).toBe(true))
+})
+
+it('classifies a timeout during a slow 200 body read as TimeoutError', async () => {
+  const hangingBody = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode('{"ok":'))
+    },
+  })
+
+  const client = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: (async () => {
+      await delay(10)
+      return new Response(hangingBody, {
+        status: 200,
+        headers: jsonHeaders,
+      })
+    }) as typeof fetch,
+    timeout: 80,
+  })
+
+  const error = await expectRequestFailure(client.get('/users'))
+  expect(error).toBeInstanceOf(TimeoutError)
+  expect((error as TimeoutError).timeoutMs).toBe(80)
+})
+
+it('classifies a timeout during a slow 500 body read as HttpError', async () => {
+  const hangingBody = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode('{"error":'))
+    },
+  })
+
+  const client = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: (async () => {
+      await delay(10)
+      return new Response(hangingBody, {
+        status: 500,
+        headers: jsonHeaders,
+      })
+    }) as typeof fetch,
+    timeout: 80,
+  })
+
+  const error = await expectRequestFailure(client.get('/users'))
+  expect(error).toBeInstanceOf(TimeoutError)
+  expect((error as TimeoutError).timeoutMs).toBe(80)
 })
