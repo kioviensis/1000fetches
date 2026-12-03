@@ -1,5 +1,6 @@
 import { expectTypeOf } from 'expect-type'
 import { expect, it } from 'vitest'
+import { PathParameterError } from '../errors'
 import { PathParams, generatePath } from './path'
 
 it('generates path without parameters', () => {
@@ -285,5 +286,35 @@ it('validates parameter name extraction from malformed paths', () => {
   )
   expect(() => generatePath('/users/:id@', { 'id@': '123' })).toThrow(
     'Invalid path parameter name'
+  )
+})
+
+it('leaves colon params in the query string untouched', () => {
+  expect(generatePath('/users?next=/:other')).toBe('/users?next=/:other')
+})
+
+it('refuses inherited properties as path parameter values', () => {
+  expect(() => generatePath('/users/:constructor', {} as never)).toThrow(
+    PathParameterError
+  )
+  expect(() => generatePath('/users/:constructor', {} as never)).toThrow(
+    /constructor/
+  )
+})
+
+it('rejects non-finite path parameter values', () => {
+  expect(() => generatePath('/users/:id', { id: Number.NaN })).toThrow(
+    PathParameterError
+  )
+  expect(() => generatePath('/users/:id', { id: Number.NaN })).toThrow(/id/)
+  expect(() => generatePath('/users/:id', { id: Number.NaN })).toThrow(/finite/)
+})
+
+it('rejects dot-segment path parameter values', () => {
+  expect(() => generatePath('/users/:id', { id: '..' })).toThrow(
+    PathParameterError
+  )
+  expect(() => generatePath('/users/:id', { id: '.' })).toThrow(
+    PathParameterError
   )
 })

@@ -1,7 +1,12 @@
 import { expect, it, vi } from 'vitest'
 
 import { createHttpClient } from '../client'
-import { HttpError, MiddlewareError, SerializationError } from '../errors'
+import {
+  HttpError,
+  InvalidBaseUrlError,
+  MiddlewareError,
+  SerializationError,
+} from '../errors'
 
 function createJsonFetchMock(data: unknown = { ok: true }) {
   return vi.fn().mockResolvedValue(
@@ -383,4 +388,46 @@ it('keeps malformed JSON error responses classified as HttpError with readable r
   await expect((error as { response: Response }).response.text()).resolves.toBe(
     'not-json'
   )
+})
+
+it('rejects scheme-relative request URLs', async () => {
+  const fetchMock = createJsonFetchMock()
+  const client = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: fetchMock as typeof fetch,
+  })
+
+  await expect(client.get('//cdn.example.com/x')).rejects.toThrow(
+    InvalidBaseUrlError
+  )
+  expect(fetchMock).not.toHaveBeenCalled()
+})
+
+it('rejects scheme-only request URLs', async () => {
+  const fetchMock = createJsonFetchMock()
+  const client = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: fetchMock as typeof fetch,
+  })
+  const schemeOnlyPath: string = 'data:application/json,{"a":1}'
+
+  await expect(client.request(schemeOnlyPath)).rejects.toThrow(
+    InvalidBaseUrlError
+  )
+  expect(fetchMock).not.toHaveBeenCalled()
+})
+
+it('rejects a scheme-relative baseUrl', () => {
+  expect(() => createHttpClient({ baseUrl: '//evil.com' })).toThrow(
+    InvalidBaseUrlError
+  )
+})
+
+it('rejects a baseUrl containing a query string or hash', () => {
+  expect(() =>
+    createHttpClient({ baseUrl: 'https://api.example.com?token=1' })
+  ).toThrow(InvalidBaseUrlError)
+  expect(() =>
+    createHttpClient({ baseUrl: 'https://api.example.com#frag' })
+  ).toThrow(InvalidBaseUrlError)
 })

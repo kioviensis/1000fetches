@@ -5,6 +5,15 @@ import { createHttpClient } from '../../client'
 import { InvalidBaseUrlError, MiddlewareError } from '../../errors'
 import { server } from '../../testing/setup'
 
+function createJsonFetchMock() {
+  return vi.fn().mockResolvedValue(
+    new Response('{}', {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })
+  )
+}
+
 it('should handle middleware that changes URL path', async () => {
   const middleware = vi.fn(context => {
     return {
@@ -30,7 +39,7 @@ it('should handle middleware that changes URL path', async () => {
 
   expect(middleware).toHaveBeenCalledWith(
     expect.objectContaining({
-      url: 'https://api.example.com/api/v1/users',
+      url: '/api/v1/users',
     })
   )
 
@@ -78,10 +87,7 @@ it('should handle middleware that changes domain', async () => {
   const middleware = vi.fn(context => {
     return {
       ...context,
-      url: context.url.replace(
-        'https://api.example.com',
-        'https://backup-api.example.com'
-      ),
+      url: 'https://backup-api.example.com/users',
     }
   })
 
@@ -102,6 +108,12 @@ it('should handle middleware that changes domain', async () => {
   const response = await clientWithMiddleware.get('/users', {
     params: { page: 1, limit: 10 },
   })
+
+  expect(middleware).toHaveBeenCalledWith(
+    expect.objectContaining({
+      url: '/users',
+    })
+  )
 
   expect(response.url).toBe(
     'https://backup-api.example.com/users?page=1&limit=10'
@@ -141,12 +153,9 @@ it('should handle middleware that completely replaces URL', async () => {
 
 it('should handle middleware that modifies URL with existing query params', async () => {
   const middleware = vi.fn(context => {
-    // Properly add query param using URL object to avoid malformed URLs
-    const url = new URL(context.url)
-    url.searchParams.set('debug', 'true')
     return {
       ...context,
-      url: url.toString(),
+      url: context.url + '?debug=true',
     }
   })
 
@@ -169,6 +178,12 @@ it('should handle middleware that modifies URL with existing query params', asyn
     params: { page: 1, limit: 10 },
   })
 
+  expect(middleware).toHaveBeenCalledWith(
+    expect.objectContaining({
+      url: '/users',
+    })
+  )
+
   expect(response.url).toBe(
     'https://api.example.com/users?debug=true&page=1&limit=10'
   )
@@ -177,11 +192,9 @@ it('should handle middleware that modifies URL with existing query params', asyn
 
 it('should handle middleware that removes query params from URL', async () => {
   const middleware = vi.fn(context => {
-    const url = new URL(context.url)
-    url.search = ''
     return {
       ...context,
-      url: url.toString(),
+      url: context.url.split('?')[0],
     }
   })
 
@@ -204,6 +217,12 @@ it('should handle middleware that removes query params from URL', async () => {
     params: { page: 1, limit: 10 },
   })
 
+  expect(middleware).toHaveBeenCalledWith(
+    expect.objectContaining({
+      url: '/users?existing=param',
+    })
+  )
+
   expect(response.url).toBe('https://api.example.com/users?page=1&limit=10')
   expect(response.status).toBe(200)
 })
@@ -217,11 +236,9 @@ it('should handle middleware that changes URL multiple times', async () => {
   })
 
   const middleware2 = vi.fn(context => {
-    const url = new URL(context.url)
-    url.searchParams.set('debug', 'true')
     return {
       ...context,
-      url: url.toString(),
+      url: context.url + '?debug=true',
     }
   })
 
@@ -665,4 +682,73 @@ it('should use the middleware-updated method in HttpError metadata', async () =>
     method: 'PROPFIND',
     status: 500,
   })
+})
+
+it('exposes the pre-join path to request middleware when a baseUrl is configured', async () => {
+  const seenUrls: string[] = []
+  const clientWithMiddleware = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: createJsonFetchMock() as unknown as typeof fetch,
+    onRequestMiddleware: context => {
+      seenUrls.push(context.url)
+      return context
+    },
+  })
+
+  await clientWithMiddleware.get('/users')
+
+  expect(seenUrls).toEqual(['/users'])
+})
+
+it('keeps the configured baseUrl when request middleware rewrites to a relative path', async () => {
+  const fetchMock = createJsonFetchMock()
+  const clientWithMiddleware = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: fetchMock as unknown as typeof fetch,
+    onRequestMiddleware: context => ({
+      ...context,
+      url: '/v2/users',
+    }),
+  })
+
+  await clientWithMiddleware.get('/users')
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://api.example.com/v2/users',
+    expect.any(Object)
+  )
+})
+
+it('bypasses the baseUrl when request middleware writes an absolute URL', async () => {
+  const fetchMock = createJsonFetchMock()
+  const clientWithMiddleware = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: fetchMock as unknown as typeof fetch,
+    onRequestMiddleware: context => ({
+      ...context,
+      url: 'https://other.example.com/x',
+    }),
+  })
+
+  await clientWithMiddleware.get('/users')
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://other.example.com/x',
+    expect.any(Object)
+  )
+})
+
+it('joins the baseUrl for requests without middleware', async () => {
+  const fetchMock = createJsonFetchMock()
+  const client = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: fetchMock as unknown as typeof fetch,
+  })
+
+  await client.get('/users')
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://api.example.com/users',
+    expect.any(Object)
+  )
 })

@@ -1,5 +1,6 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { createHttpClient } from '../client'
+import { SerializationError } from '../errors'
 
 let client: ReturnType<typeof createHttpClient>
 
@@ -233,4 +234,67 @@ it('handles custom serializer returning query string with question mark', async 
   })
 
   expect(response.url).toBe('https://api.example.com/users?name=John&age=30')
+})
+
+it('rejects NaN query parameters before fetch', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(
+    new Response('{}', {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })
+  )
+  const client = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: fetchMock as unknown as typeof fetch,
+  })
+
+  const error = await client
+    .get('/users', { params: { page: Number.NaN } })
+    .catch((cause: unknown) => cause)
+
+  expect(error).toBeInstanceOf(SerializationError)
+  expect((error as SerializationError).message).toContain('page')
+  expect((error as SerializationError).message).toContain('finite')
+  expect(fetchMock).not.toHaveBeenCalled()
+})
+
+it('rejects Infinity inside query parameter arrays', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(
+    new Response('{}', {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })
+  )
+  const client = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: fetchMock as unknown as typeof fetch,
+  })
+
+  const error = await client
+    .get('/users', { params: { items: [1, Number.POSITIVE_INFINITY] } })
+    .catch((cause: unknown) => cause)
+
+  expect(error).toBeInstanceOf(SerializationError)
+  expect((error as SerializationError).message).toContain('items')
+  expect(fetchMock).not.toHaveBeenCalled()
+})
+
+it('serializes finite numeric query parameters including zero and negatives', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(
+    new Response('{}', {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })
+  )
+  const client = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: fetchMock as unknown as typeof fetch,
+  })
+
+  await client.get('/users', { params: { page: 0, offset: -5 } })
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://api.example.com/users?page=0&offset=-5',
+    expect.any(Object)
+  )
 })

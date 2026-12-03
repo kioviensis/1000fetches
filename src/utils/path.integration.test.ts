@@ -115,3 +115,24 @@ it('rejects non-trailing optional path params for dynamic paths', async () => {
     'Optional path parameter "id" is not supported here. Optional path parameters are only supported at the end of the path.'
   )
 })
+
+it('keeps colon params in the query string verbatim', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(
+    new Response('{}', {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })
+  )
+
+  const relativeClient = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: fetchMock as typeof fetch,
+  })
+
+  await relativeClient.get('/users?next=/:other')
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://api.example.com/users?next=/:other',
+    expect.any(Object)
+  )
+})

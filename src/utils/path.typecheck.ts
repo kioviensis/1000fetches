@@ -107,6 +107,7 @@ generatePath(':id/users')
 generatePath(':id/users', { id: 1 })
 generatePath('users/:id', { id: 1 })
 generatePath('https://api.example.com/users/:id', { id: 1 })
+generatePath('/users?next=/:other')
 // @ts-expect-error optional path params must be trailing
 generatePath('/users/:id?/posts/:postId')
 // @ts-expect-error optional path params must be trailing
