@@ -681,3 +681,10 @@ Following these best practices will help you build robust, maintainable, and per
 6. **Test thoroughly** - Mock HTTP calls and test error scenarios
 7. **Monitor in production** - Track request metrics and error rates
 8. **Secure by default** - Validate input and handle sensitive data carefully
+
+## Large Response Memory
+
+Responses are parsed through a `clone()`, so `response.raw` stays re-readable after the
+data has been read. The unread branch keeps the full body buffered in memory until it
+is consumed or cancelled — for very large responses, read or cancel `response.raw`
+promptly instead of letting it linger.

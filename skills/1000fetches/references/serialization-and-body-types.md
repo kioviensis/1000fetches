@@ -27,3 +27,10 @@ await uploadApi.post('/files', formData)
 ```
 
 When modifying this library, preserve runtime serializer behavior and add type tests for accepted and rejected body types. Do not weaken normal JSON/object body inference for clients without a custom serializer.
+
+## Response clone cost
+
+Bodied responses are parsed through a `clone()`, so `response.raw` stays
+re-readable. Until the raw branch is consumed or cancelled, the tee keeps the
+body buffered in memory — for very large responses, read or cancel
+`response.raw` promptly after use.

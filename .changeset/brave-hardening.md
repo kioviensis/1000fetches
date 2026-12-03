@@ -21,3 +21,6 @@ Breaking changes and hardening for the HTTP client.
 - Response: `rawHeaders` Headers field, binary-safe unknown content types, empty 200 JSON returns `undefined`.
 - Errors are branded with cross-build guards; `NetworkError`/`TimeoutError` carry request metadata.
 - Client config is snapshotted at creation.
+- new `isClientError` umbrella guard and `ClientError` union type: one check catches every library error, including future classes
+- deadline exits during retry backoff now classify as `TimeoutError` with method/url/timeoutMs metadata (was a generic `AbortError`)
+- request-side `SerializationError`s (query params, GET/HEAD body, body serialization) now carry `method`/`url` context

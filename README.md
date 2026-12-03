@@ -360,6 +360,11 @@ interface ResponseType<T> {
 }
 ```
 
+Each bodied response is parsed through a `clone()`, so `response.raw` stays unread and
+re-readable. The cost: until the raw branch is consumed or cancelled, the stream's tee
+keeps the body buffered in memory. For very large responses, read or cancel
+`response.raw` promptly after use.
+
 ### <samp>Response Contracts</samp>
 
 The library provides a chainable API for response contracts:
