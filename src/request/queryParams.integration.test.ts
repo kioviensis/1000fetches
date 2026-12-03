@@ -298,3 +298,24 @@ it('serializes finite numeric query parameters including zero and negatives', as
     expect.any(Object)
   )
 })
+
+it('attaches method and url context to a rejected query parameter', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(
+    new Response('{}', {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })
+  )
+  const client = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: fetchMock as unknown as typeof fetch,
+  })
+
+  const error = await client
+    .get('/users', { params: { page: Number.NaN } })
+    .catch((cause: unknown) => cause)
+
+  expect(error).toBeInstanceOf(SerializationError)
+  expect((error as SerializationError).method).toBe('GET')
+  expect((error as SerializationError).url).toContain('/users')
+})

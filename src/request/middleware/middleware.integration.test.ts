@@ -752,3 +752,20 @@ it('joins the baseUrl for requests without middleware', async () => {
     expect.any(Object)
   )
 })
+
+it('keeps a cross-build MiddlewareError from a hook unwrapped', async () => {
+  const severed = new MiddlewareError('hook exploded cross-build', 'request')
+  Object.setPrototypeOf(severed, null)
+
+  const client = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: createJsonFetchMock() as unknown as typeof fetch,
+    onRequestMiddleware: () => {
+      throw severed
+    },
+  })
+
+  const error = await client.get('/users').catch((cause: unknown) => cause)
+
+  expect(error).toBe(severed)
+})

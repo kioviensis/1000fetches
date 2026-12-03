@@ -514,6 +514,38 @@ describe('Request Body Hardening', () => {
     expect(inits[0]?.duplex).toBe('half')
     expect(inits[1]?.duplex).toBeUndefined()
   })
+
+  it('attaches method and url context to the GET body rejection', async () => {
+    const { fetchStub } = createRecordingFetch()
+    const client = createBodyTestClient(fetchStub)
+
+    const error = await client
+      .get('/users', { body: 'x' as never })
+      .catch((cause: unknown) => cause)
+
+    expect(error).toBeInstanceOf(SerializationError)
+    expect((error as SerializationError).method).toBe('GET')
+    expect((error as SerializationError).url).toContain('/users')
+  })
+
+  it('attaches method and url context to a failed body serialization', async () => {
+    const { fetchStub } = createRecordingFetch()
+    const client = createBodyTestClient(fetchStub)
+
+    const circular: Record<string, unknown> = {}
+    circular.self = circular
+
+    const error = await client
+      .post('/users', { body: circular })
+      .catch((cause: unknown) => cause)
+
+    expect(error).toBeInstanceOf(SerializationError)
+    expect((error as SerializationError).message).toContain(
+      'Failed to serialize request body'
+    )
+    expect((error as SerializationError).method).toBe('POST')
+    expect((error as SerializationError).url).toContain('/users')
+  })
 })
 
 describe('Combined Features', () => {

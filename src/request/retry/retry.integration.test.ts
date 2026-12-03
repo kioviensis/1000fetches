@@ -8,6 +8,7 @@ import {
   ContractValidationError,
   HttpError,
   MiddlewareError,
+  AbortError,
   SerializationError,
   TimeoutError,
 } from '../../errors'
@@ -780,4 +781,89 @@ it('keeps the retry chain when releasing the failed body rejects', async () => {
   expect(callCount).toBe(2)
 
   await new Promise(resolve => setTimeout(resolve, 50))
+})
+
+it('classifies a timeout during the backoff window as TimeoutError', async () => {
+  vi.useFakeTimers()
+
+  let callCount = 0
+  const retryClient = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: (async () => {
+      callCount += 1
+      return new Response('{"error":"server"}', {
+        status: 500,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as typeof fetch,
+    retry: {
+      maxRetries: 2,
+      retryDelay: 300,
+      backoffFactor: 1,
+      retryStatusCodes: [500],
+    },
+    timeout: 150,
+  })
+
+  try {
+    const request = retryClient.get('/backoff-timeout')
+    await vi.advanceTimersByTimeAsync(150)
+
+    const error = await request.then(
+      () => undefined,
+      (caught: unknown) => caught
+    )
+
+    expect(error).toBeInstanceOf(TimeoutError)
+    expect((error as TimeoutError).timeoutMs).toBe(150)
+    expect((error as TimeoutError).method).toBe('GET')
+    expect((error as TimeoutError).url).toContain('/backoff-timeout')
+    expect(callCount).toBe(1)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('preserves the caller reason when aborting during the backoff window', async () => {
+  vi.useFakeTimers()
+
+  let callCount = 0
+  const controller = new AbortController()
+  const retryClient = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: (async () => {
+      callCount += 1
+      return new Response('{"error":"server"}', {
+        status: 500,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as typeof fetch,
+    retry: {
+      maxRetries: 2,
+      retryDelay: 300,
+      backoffFactor: 1,
+      retryStatusCodes: [500],
+    },
+  })
+
+  try {
+    const request = retryClient.get('/backoff-abort', {
+      signal: controller.signal,
+    })
+    await vi.advanceTimersByTimeAsync(100)
+    controller.abort({ code: 'USER_NAVIGATED_AWAY' })
+
+    const error = await request.then(
+      () => undefined,
+      (caught: unknown) => caught
+    )
+
+    expect(error).toBeInstanceOf(AbortError)
+    expect((error as AbortError).reason).toEqual({
+      code: 'USER_NAVIGATED_AWAY',
+    })
+    expect(callCount).toBe(1)
+  } finally {
+    vi.useRealTimers()
+  }
 })

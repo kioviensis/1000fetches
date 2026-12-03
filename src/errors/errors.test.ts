@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import * as errorsModule from './errors'
 import { z } from 'zod'
 import {
   AbortError,
@@ -154,6 +155,35 @@ const errorKinds: Array<{
     build: () => new InvalidTimeoutError(-1),
   },
 ]
+
+it('isClientError accepts every exported error kind and rejects non-client errors', () => {
+  const isClientError = (
+    errorsModule as unknown as {
+      isClientError: (error: unknown) => boolean
+    }
+  ).isClientError
+
+  expect(typeof isClientError).toBe('function')
+
+  for (const { className, build } of errorKinds) {
+    expect(isClientError(build()), `isClientError accepts ${className}`).toBe(
+      true
+    )
+  }
+
+  expect(isClientError(new Error('plain error'))).toBe(false)
+  expect(isClientError(new DOMException('Aborted', 'AbortError'))).toBe(false)
+  expect(isClientError(new TypeError('not a fetch error'))).toBe(false)
+  expect(
+    isClientError(
+      Object.assign(new Error('brandless shape'), {
+        name: 'HttpError',
+        method: 'GET',
+        url: 'https://api.example.com/users',
+      })
+    )
+  ).toBe(false)
+})
 
 it('guards accept every exported error kind', () => {
   for (const { className, guard, build } of errorKinds) {

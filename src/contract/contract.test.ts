@@ -10,6 +10,7 @@ import {
   InvalidContractError,
   InvalidSchemaError,
   SchemaValidationError,
+  isInvalidSchemaError,
 } from '../errors'
 import { server } from '../testing/setup'
 import type { InferContractError, ResponseType } from '../types'
@@ -555,6 +556,42 @@ it('throws InvalidSchemaError for an invalid selected contract schema', async ()
       },
     })
   ).rejects.toThrow(InvalidSchemaError)
+})
+
+it('keeps a cross-build InvalidSchemaError from a custom schema validator unwrapped', async () => {
+  const crossBuildError = new InvalidSchemaError(
+    'Cross-build schema definition rejected',
+    'foreign schema'
+  )
+  Object.setPrototypeOf(crossBuildError, null)
+
+  const client = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    timeout: 1_000,
+    schemaValidator: {
+      validate: () => {
+        throw crossBuildError
+      },
+    },
+  })
+
+  server.use(
+    http.get('https://api.example.com/cross-build-schema', () => {
+      return HttpResponse.json({ id: 'tx_123' })
+    })
+  )
+
+  const error = await client
+    .get('/cross-build-schema')
+    .contract(z.object({ id: z.string() }))
+    .catch(cause => cause)
+
+  expect(isInvalidSchemaError(error)).toBe(true)
+  expect(error).toBe(crossBuildError)
+  expect(error).not.toBeInstanceOf(ContractValidationError)
+  expect((error as Error).message).toBe(
+    'Cross-build schema definition rejected'
+  )
 })
 
 it('runs contract validation through data and void extractors', async () => {
