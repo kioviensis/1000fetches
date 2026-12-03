@@ -24,6 +24,8 @@ export type {
   ContractStatusMap,
   CustomFetch,
   EnforcedPathParamsOptions,
+  ErrorContext,
+  ErrorMiddleware,
   ExtractableResponse,
   FetchOptions,
   ErrorContractStatus,

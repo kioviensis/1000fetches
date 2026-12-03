@@ -2,7 +2,6 @@ import { expect, it, vi } from 'vitest'
 
 import { createHttpClient } from '../../client'
 import { HttpError } from '../../errors'
-import type { HttpClientConfig } from '../../core'
 import type { RequestContext, ResponseType } from '../../types'
 import { expectRequestFailure } from '../../testing/stubs'
 
@@ -98,7 +97,7 @@ it('runs request middleware arrays in order and mutates the shared context', asy
         context.headers.set('x-c', 'c')
       },
     ],
-  } as unknown as HttpClientConfig)
+  })
 
   const response = await client.get('/users')
 
@@ -124,7 +123,7 @@ it('copies the response middleware array when the client is created', async () =
     baseUrl: 'https://api.example.com',
     fetch: okJsonFetch('{"ok":true}'),
     onResponseMiddleware: hooks,
-  } as unknown as HttpClientConfig)
+  })
 
   hooks.push(hookThree)
 

@@ -3,7 +3,6 @@ import { expect, it, vi } from 'vitest'
 import { createHttpClient } from '../../client'
 import { AbortError, HttpError, MiddlewareError } from '../../errors'
 import { expectRequestFailure, neverSettlingFetch } from '../../testing/stubs'
-import type { HttpClientConfig } from '../../core'
 
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
@@ -100,7 +99,7 @@ it('stops the remaining error observers when the caller aborts mid-chain', async
       },
       secondObserver,
     ],
-  } as unknown as HttpClientConfig)
+  })
 
   const abortReason = { code: 'LEFT_THE_PAGE' }
   const pending = client.get('/users', { signal: controller.signal })

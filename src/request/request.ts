@@ -10,7 +10,7 @@ import {
   sleep,
 } from './abort'
 import { createHttpError, fetchWithNetworkError } from './fetchErrors'
-import { applyResponseMiddleware } from './middleware'
+import { applyResponseMiddleware, type ResponseMiddleware } from './middleware'
 import type {
   CustomFetch,
   ExtendedRequestInit,
@@ -30,9 +30,7 @@ interface ExecuteHttpRequestWithRetryOptions {
   timeout: number
   signal?: AbortSignal
   responseType?: RequestOptions['responseType']
-  onResponseMiddleware?: (
-    response: ResponseType<unknown>
-  ) => ResponseType<unknown> | Promise<ResponseType<unknown>>
+  onResponseMiddleware?: ResponseMiddleware | ResponseMiddleware[]
   isExpectedStatus: (status: number) => boolean
 }
 
@@ -73,6 +71,12 @@ export async function executeHttpRequestWithRetry<TResponse>({
 
     const { signal: finalSignal, cleanup: cleanupSignal } =
       createCombinedSignal(signal, controller.signal)
+    const stopDeadline = () => {
+      if (timeoutId !== undefined) {
+        clearTimeout(timeoutId)
+        timeoutId = undefined
+      }
+    }
     const handleCallerAbort = () => {
       if (timeoutId !== undefined) {
         clearTimeout(timeoutId)
@@ -121,15 +125,28 @@ export async function executeHttpRequestWithRetry<TResponse>({
         signal: finalSignal,
       })
 
+      const transportStatus = response.status
+      const transportStatusText = response.statusText
+
+      stopDeadline()
+
       const finalResponse = await applyResponseMiddleware({
         onResponseMiddleware,
         response: responseData,
         url,
         method,
+        signal: finalSignal,
       })
 
-      if (!isExpectedStatus(finalResponse.status)) {
-        throw createHttpError(finalResponse, responseData.parseError)
+      if (!isExpectedStatus(transportStatus)) {
+        throw createHttpError(
+          {
+            ...finalResponse,
+            status: transportStatus,
+            statusText: transportStatusText,
+          },
+          responseData.parseError
+        )
       }
 
       return finalResponse

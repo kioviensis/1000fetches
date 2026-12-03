@@ -1,6 +1,8 @@
 import type { SchemaValidator } from './schema'
 import type {
   CustomFetch,
+  ErrorContext,
+  ErrorMiddleware,
   HttpHeaders,
   HttpRequestOptions,
   RequestContext,
@@ -24,8 +26,17 @@ import {
   resolveRequestOptions,
 } from './request/options'
 import { assertRequestUrlSupported, constructUrl } from './request/url'
-import { applyRequestMiddleware } from './request/middleware'
+import {
+  applyRequestMiddleware,
+  type RequestMiddleware,
+  type ResponseMiddleware,
+} from './request/middleware'
 import { executeHttpRequestWithRetry } from './request/request'
+import {
+  createPreAbortedRequestError,
+  isSignalAborted,
+  readSignalReason,
+} from './request/abort'
 import { resolveRequestDefaults } from './request/defaults'
 
 export type {
@@ -67,13 +78,11 @@ export interface HttpClientConfig<TSerializedBody = unknown> {
     context: RequestDefaultsContext<TBody, TParams, Path>
   ) => RequestDefaults | void | Promise<RequestDefaults | void>
   /** Request middleware - can modify request before sending */
-  onRequestMiddleware?: <TBody = unknown>(
-    context: RequestContext<TBody>
-  ) => RequestContext<TBody> | void | Promise<RequestContext<TBody> | void>
+  onRequestMiddleware?: RequestMiddleware | RequestMiddleware[]
   /** Response middleware - can modify response after receiving */
-  onResponseMiddleware?: (
-    response: ResponseType<unknown>
-  ) => ResponseType<unknown> | Promise<ResponseType<unknown>>
+  onResponseMiddleware?: ResponseMiddleware | ResponseMiddleware[]
+  /** Error observers - run on any request failure, cannot change the error */
+  onErrorMiddleware?: ErrorMiddleware | ErrorMiddleware[]
 }
 
 /**
@@ -94,8 +103,21 @@ export function createHttpRequest<TSerializedBody = unknown>(
     defaults,
     onRequestMiddleware,
     onResponseMiddleware,
+    onErrorMiddleware,
   } = config
   const usesNativeFetch = customFetch === undefined
+
+  const asArray = <T>(value: T | T[]): T[] =>
+    Array.isArray(value) ? value : [value]
+  const requestHooks = onRequestMiddleware
+    ? [...asArray(onRequestMiddleware)]
+    : undefined
+  const responseHooks = onResponseMiddleware
+    ? [...asArray(onResponseMiddleware)]
+    : undefined
+  const errorHooks = onErrorMiddleware
+    ? [...asArray(onErrorMiddleware)]
+    : undefined
 
   return async function fetcher<
     Path extends string = string,
@@ -107,84 +129,120 @@ export function createHttpRequest<TSerializedBody = unknown>(
     options: HttpRequestOptions<TBody, TParams> = {}
   ): Promise<ResponseType<TResponse>> {
     const method = options.method ?? 'GET'
-    const pathParams = options.pathParams
-    const customSuccessStatusValidator = (
-      options as InternalHttpRequestOptions<TBody, TParams>
-    )[successStatusValidator]
-
-    const resolvedPath =
-      pathParams === undefined
-        ? generatePath(url as AssertSupportedPath<Path>)
-        : generatePath(
-            url as AssertSupportedPath<Path>,
-            pathParams as PathParams<Path>
-          )
-
-    const dynamicDefaults = defaults
-      ? await resolveRequestDefaults({
-          path: url,
-          resolvedPath,
-          method,
-          options,
-          baseUrl,
-          defaultHeaders,
-          defaultTimeout,
-          defaults,
-          retry: config.retry,
-        })
-      : undefined
-
-    const resolvedUrl = baseUrl
-      ? constructUrl(baseUrl, resolvedPath)
-      : resolvedPath
-
-    const resolvedOptions = resolveRequestOptions({
-      defaultHeaders,
-      defaultTimeout,
-      defaults: dynamicDefaults,
-      options,
-    })
-    const baseRequestContext: RequestContext<TBody> = {
-      url: resolvedUrl,
+    const errorContext: ErrorContext = {
+      url,
       method,
-      params: resolvedOptions.params,
-      headers: resolvedOptions.headers,
-      body: options.body,
       signal: options.signal,
-      fetchOptions: resolvedOptions.fetchOptions,
     }
-    const requestContext = onRequestMiddleware
-      ? await applyRequestMiddleware({
-          context: baseRequestContext,
-          onRequestMiddleware,
-        })
-      : baseRequestContext
 
-    requestContext.url = appendRequestQueryParams(
-      requestContext.url,
-      requestContext.params,
-      customSerializeParams
-    )
+    try {
+      if (isSignalAborted(options.signal)) {
+        throw createPreAbortedRequestError(readSignalReason(options.signal))
+      }
 
-    assertRequestUrlSupported(requestContext.url, usesNativeFetch)
+      const pathParams = options.pathParams
+      const customSuccessStatusValidator = (
+        options as InternalHttpRequestOptions<TBody, TParams>
+      )[successStatusValidator]
 
-    const requestInit = createRequestInit({
-      context: requestContext,
-      serializeBody: customSerializeBody,
-    })
+      const resolvedPath =
+        pathParams === undefined
+          ? generatePath(url as AssertSupportedPath<Path>)
+          : generatePath(
+              url as AssertSupportedPath<Path>,
+              pathParams as PathParams<Path>
+            )
+      errorContext.url = resolvedPath
 
-    return executeHttpRequestWithRetry<TResponse>({
-      fetchImplementation: customFetch ?? globalThis.fetch,
-      requestInit,
-      clientRetry: config.retry,
-      requestRetry: resolvedOptions.retry,
-      url: requestContext.url,
-      method: requestContext.method,
-      timeout: resolvedOptions.timeout,
-      signal: requestContext.signal,
-      responseType: resolvedOptions.responseType,
-      onResponseMiddleware,
-      isExpectedStatus: customSuccessStatusValidator ?? isSuccessfulStatus,
-    })
+      const dynamicDefaults = defaults
+        ? await resolveRequestDefaults({
+            path: url,
+            resolvedPath,
+            method,
+            options,
+            baseUrl,
+            defaultHeaders,
+            defaultTimeout,
+            defaults,
+            retry: config.retry,
+          })
+        : undefined
+
+      const resolvedUrl = baseUrl
+        ? constructUrl(baseUrl, resolvedPath)
+        : resolvedPath
+      errorContext.url = resolvedUrl
+
+      const resolvedOptions = resolveRequestOptions({
+        defaultHeaders,
+        defaultTimeout,
+        defaults: dynamicDefaults,
+        options,
+      })
+      const baseRequestContext: RequestContext<TBody> = {
+        url: resolvedUrl,
+        method,
+        params: resolvedOptions.params,
+        headers: resolvedOptions.headers,
+        body: options.body,
+        signal: options.signal,
+        fetchOptions: resolvedOptions.fetchOptions,
+      }
+      const requestContext = requestHooks
+        ? await applyRequestMiddleware({
+            context: baseRequestContext,
+            onRequestMiddleware: requestHooks,
+            signal: options.signal,
+          })
+        : baseRequestContext
+
+      requestContext.url = appendRequestQueryParams(
+        requestContext.url,
+        requestContext.params,
+        customSerializeParams
+      )
+      errorContext.url = requestContext.url
+
+      assertRequestUrlSupported(requestContext.url, usesNativeFetch)
+
+      const requestInit = createRequestInit({
+        context: requestContext,
+        serializeBody: customSerializeBody,
+      })
+
+      return await executeHttpRequestWithRetry<TResponse>({
+        fetchImplementation: customFetch ?? globalThis.fetch,
+        requestInit,
+        clientRetry: config.retry,
+        requestRetry: resolvedOptions.retry,
+        url: requestContext.url,
+        method: requestContext.method,
+        timeout: resolvedOptions.timeout,
+        signal: requestContext.signal,
+        responseType: resolvedOptions.responseType,
+        onResponseMiddleware: responseHooks,
+        isExpectedStatus: customSuccessStatusValidator ?? isSuccessfulStatus,
+      })
+    } catch (error) {
+      if (errorHooks) {
+        for (const observer of errorHooks) {
+          if (isSignalAborted(options.signal)) {
+            break
+          }
+
+          try {
+            await observer(error as Error, { ...errorContext })
+          } catch {
+            // Swallow observer throws: the caller must receive the original error
+          }
+        }
+
+        if (isSignalAborted(options.signal)) {
+          throw createPreAbortedRequestError(readSignalReason(options.signal))
+        }
+      }
+
+      throw error
+    }
   }
 }

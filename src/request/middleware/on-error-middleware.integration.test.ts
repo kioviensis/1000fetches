@@ -7,7 +7,6 @@ import {
   PathParameterError,
   TimeoutError,
 } from '../../errors'
-import type { HttpClientConfig } from '../../core'
 import { expectRequestFailure, neverSettlingFetch } from '../../testing/stubs'
 
 const jsonHeaders = { 'content-type': 'application/json' }
@@ -31,7 +30,7 @@ it('observes HttpError failures with the request context', async () => {
     onErrorMiddleware: ((error, context) => {
       observed.push({ error, context })
     }) as ErrorObserver,
-  } as unknown as HttpClientConfig)
+  })
 
   const callerError = await expectRequestFailure(client.get('/users'))
 
@@ -54,7 +53,7 @@ it('observes TimeoutError failures', async () => {
     onErrorMiddleware: (error => {
       observed.push(error)
     }) as ErrorObserver,
-  } as unknown as HttpClientConfig)
+  })
 
   const callerError = await expectRequestFailure(client.get('/users'))
 
@@ -74,7 +73,7 @@ it('observes NetworkError failures', async () => {
     onErrorMiddleware: (error => {
       observed.push(error)
     }) as ErrorObserver,
-  } as unknown as HttpClientConfig)
+  })
 
   const callerError = await expectRequestFailure(client.get('/users'))
 
@@ -95,7 +94,7 @@ it('contains a throwing onErrorMiddleware observer and keeps the original error'
       },
       secondObserver,
     ],
-  } as unknown as HttpClientConfig)
+  })
 
   const error = await expectRequestFailure(client.get('/users'))
 
@@ -114,7 +113,7 @@ it('observes pre-send failures from missing path parameters', async () => {
     onErrorMiddleware: (error => {
       observed.push(error)
     }) as ErrorObserver,
-  } as unknown as HttpClientConfig)
+  })
 
   const pathWithRequiredParam: string = '/users/:id'
   const error = await expectRequestFailure(client.get(pathWithRequiredParam))
@@ -139,7 +138,7 @@ it('runs onErrorMiddleware arrays in order', async () => {
         order.push('second')
       },
     ],
-  } as unknown as HttpClientConfig)
+  })
 
   await expectRequestFailure(client.get('/users'))
 

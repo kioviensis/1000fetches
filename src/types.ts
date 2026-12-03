@@ -272,6 +272,17 @@ export type InferSchemaOutput<ResponseSchema> = ResponseSchema extends unknown
           : unknown
   : never
 
+export interface ErrorContext {
+  url: string
+  method: HttpMethod
+  signal?: AbortSignal
+}
+
+export type ErrorMiddleware = (
+  error: Error,
+  context: ErrorContext
+) => void | Promise<void>
+
 export type SerializeBody<TBody = unknown> = (
   body: TBody
 ) => BodyInit | null | undefined
