@@ -237,6 +237,28 @@ it('treats a zero timeout as no deadline and completes slow requests', async () 
   expect(response.data).toEqual({ ok: true })
 })
 
+it('snapshots config headers at client creation', async () => {
+  const headers = { auth: 'token-1' }
+  let recordedInit: RequestInit | undefined
+  const snapshotClient = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    headers,
+    fetch: (async (_url, init) => {
+      recordedInit = init
+      return new Response('{"ok":true}', {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as typeof fetch,
+  })
+
+  headers.auth = 'token-2'
+
+  await snapshotClient.get('/users')
+
+  expect((recordedInit?.headers as Headers).get('auth')).toBe('token-1')
+})
+
 it('throws at client creation when the timeout exceeds the safe timer range', () => {
   expect(() =>
     createHttpClient({
