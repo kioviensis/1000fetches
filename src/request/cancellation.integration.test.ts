@@ -305,7 +305,7 @@ it('classifies a timeout during a slow 200 body read as TimeoutError', async () 
   expect((error as TimeoutError).timeoutMs).toBe(80)
 })
 
-it('classifies a timeout during a slow 500 body read as HttpError', async () => {
+it('classifies a timeout during a slow 500 body read as TimeoutError', async () => {
   const hangingBody = new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(encoder.encode('{"error":'))

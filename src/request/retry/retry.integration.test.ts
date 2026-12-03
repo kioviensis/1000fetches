@@ -630,8 +630,14 @@ it('bounds the total wait across retries with a single timeout', async () => {
     baseUrl: 'https://api.example.com',
     fetch: (async () => {
       callCount += 1
+      if (callCount === 1) {
+        return new Response('{"error":"server"}', {
+          status: 500,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
       await new Promise(resolve => {
-        setTimeout(resolve, 150)
+        setTimeout(resolve, 300)
       })
       return new Response('{"error":"server"}', {
         status: 500,
@@ -785,8 +791,6 @@ it('keeps the retry chain when releasing the failed body rejects', async () => {
 
   expect(response.data).toEqual({ success: true })
   expect(callCount).toBe(2)
-
-  await new Promise(resolve => setTimeout(resolve, 50))
 })
 
 it('classifies a timeout during the backoff window as TimeoutError', async () => {
@@ -922,6 +926,63 @@ describe('pre-parse retry decisions', () => {
     expect(error).toBeInstanceOf(HttpError)
     expect((error as HttpError).data).toEqual({ error: 'server' })
     expect(readsAtFetch).toEqual([0, 0])
+    expect(reads).toBe(1)
+  })
+
+  it('honors Retry-After on the fast path without reading the body', async () => {
+    let reads = 0
+    const countingBody = () => {
+      const source = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"error":"server"}'))
+          controller.close()
+        },
+      })
+      return source.pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, controller) {
+            reads += 1
+            controller.enqueue(chunk)
+          },
+        })
+      )
+    }
+
+    let callCount = 0
+    const retryClient = createHttpClient({
+      baseUrl: 'https://api.example.com',
+      fetch: (async () => {
+        callCount += 1
+        if (callCount === 1) {
+          return new Response(countingBody(), {
+            status: 500,
+            headers: {
+              'content-type': 'application/json',
+              'retry-after': '0',
+            },
+          })
+        }
+        return new Response('{"ok":true}', {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }) as typeof fetch,
+      retry: {
+        maxRetries: 1,
+        retryDelay: 5_000,
+        backoffFactor: 1,
+        retryStatusCodes: [500],
+      },
+    })
+
+    const startedAt = Date.now()
+    const response = await retryClient.get('/retry-after-fast-path')
+    const elapsed = Date.now() - startedAt
+
+    expect(response.status).toBe(200)
+    expect(callCount).toBe(2)
+    expect(reads).toBe(0)
+    expect(elapsed).toBeLessThan(1_000)
   })
 
   it('parses the failure body when a custom shouldRetry can inspect it', async () => {
@@ -950,6 +1011,69 @@ describe('pre-parse retry decisions', () => {
 
     expect(error).toBeInstanceOf(HttpError)
     expect(seenData).toEqual([{ error: 'server' }])
+  })
+
+  it('parses the failure body when an onRetry observer is set', async () => {
+    const seenData: unknown[] = []
+    const retryClient = createHttpClient({
+      baseUrl: 'https://api.example.com',
+      fetch: (async () =>
+        new Response('{"error":"server"}', {
+          status: 500,
+          headers: { 'content-type': 'application/json' },
+        })) as typeof fetch,
+      retry: {
+        maxRetries: 1,
+        retryDelay: 1,
+        retryStatusCodes: [500],
+        onRetry: event => {
+          seenData.push((event.error as HttpError).data)
+        },
+      },
+    })
+
+    const error = await retryClient
+      .get('/on-retry-parsed')
+      .catch((cause: unknown) => cause)
+
+    expect(error).toBeInstanceOf(HttpError)
+    expect(seenData).toEqual([{ error: 'server' }])
+  })
+
+  it('parses the failure body when response middleware is set', async () => {
+    const seenByMiddleware: Array<Record<string, unknown>> = []
+    let callCount = 0
+    const retryClient = createHttpClient({
+      baseUrl: 'https://api.example.com',
+      fetch: (async () => {
+        callCount += 1
+        return callCount === 1
+          ? new Response('{"error":"server"}', {
+              status: 500,
+              headers: { 'content-type': 'application/json' },
+            })
+          : new Response('{"ok":true}', {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            })
+      }) as typeof fetch,
+      onResponseMiddleware: seen => {
+        seenByMiddleware.push({
+          data: seen.data,
+          status: seen.status,
+        })
+        return seen
+      },
+      retry: { maxRetries: 1, retryDelay: 1, retryStatusCodes: [500] },
+    })
+
+    const response = await retryClient.get('/middleware-parsed')
+
+    expect(response.status).toBe(200)
+    expect(seenByMiddleware).toEqual([
+      { data: { error: 'server' }, status: 500 },
+      { data: { ok: true }, status: 200 },
+    ])
   })
 })
 
