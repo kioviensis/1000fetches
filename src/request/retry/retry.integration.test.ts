@@ -463,6 +463,238 @@ it('lets custom shouldRetry override the built-in policy', async () => {
   expect(callCount).toBe(2)
 })
 
+it('stops retrying when Retry-After exceeds the max retry delay', async () => {
+  vi.useFakeTimers()
+
+  let callCount = 0
+  const retryClient = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: (async () => {
+      callCount += 1
+
+      if (callCount === 1) {
+        return new Response('{"error":"server"}', {
+          status: 500,
+          headers: {
+            'content-type': 'application/json',
+            'retry-after': '30',
+          },
+        })
+      }
+
+      return new Response('{"success":true}', {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as typeof fetch,
+    retry: {
+      maxRetries: 3,
+      maxRetryDelay: 5000,
+      retryDelay: 10,
+      retryStatusCodes: [500],
+    },
+  })
+
+  try {
+    const request = retryClient.get('/retry-after-exceeds-max-delay')
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    const error = await request.then(
+      () => undefined,
+      (caught: unknown) => caught
+    )
+
+    expect(error).toBeInstanceOf(HttpError)
+    expect((error as HttpError).status).toBe(500)
+    expect(callCount).toBe(1)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('treats a throwing shouldRetry as no retry', async () => {
+  let callCount = 0
+  const retryClient = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: (async () => {
+      callCount += 1
+
+      if (callCount === 1) {
+        return new Response('{"error":"server"}', {
+          status: 500,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+
+      return new Response('{"success":true}', {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as typeof fetch,
+    retry: {
+      maxRetries: 2,
+      retryDelay: 1,
+      retryStatusCodes: [500],
+      shouldRetry: () => {
+        throw new Error('policy bug')
+      },
+    },
+  })
+
+  const error = await retryClient.get('/throwing-should-retry').then(
+    () => undefined,
+    (caught: unknown) => caught
+  )
+
+  expect(error).toBeInstanceOf(HttpError)
+  expect((error as HttpError).status).toBe(500)
+  expect(callCount).toBe(1)
+})
+
+it('keeps the successful retry when onRetry throws', async () => {
+  let callCount = 0
+  const retryClient = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: (async () => {
+      callCount += 1
+
+      if (callCount === 1) {
+        return new Response('{"error":"server"}', {
+          status: 500,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+
+      return new Response('{"success":true}', {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as typeof fetch,
+    retry: {
+      maxRetries: 1,
+      retryDelay: 1,
+      retryStatusCodes: [500],
+      onRetry: () => {
+        throw new Error('observer bug')
+      },
+    },
+  })
+
+  const response = await retryClient.get('/onretry-throw-success')
+
+  expect(response.data).toEqual({ success: true })
+  expect(callCount).toBe(2)
+})
+
+it('keeps the original error when onRetry throws and all attempts fail', async () => {
+  let callCount = 0
+  const retryClient = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: (async () => {
+      callCount += 1
+      return new Response('{"error":"server"}', {
+        status: 500,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as typeof fetch,
+    retry: {
+      maxRetries: 1,
+      retryDelay: 1,
+      retryStatusCodes: [500],
+      onRetry: () => {
+        throw new Error('observer bug')
+      },
+    },
+  })
+
+  const error = await retryClient.get('/onretry-throw-all-fail').then(
+    () => undefined,
+    (caught: unknown) => caught
+  )
+
+  expect(error).toBeInstanceOf(HttpError)
+  expect((error as HttpError).status).toBe(500)
+  expect(callCount).toBe(2)
+})
+
+it('bounds the total wait across retries with a single timeout', async () => {
+  let callCount = 0
+  const retryClient = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: (async () => {
+      callCount += 1
+      await new Promise(resolve => {
+        setTimeout(resolve, 150)
+      })
+      return new Response('{"error":"server"}', {
+        status: 500,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as typeof fetch,
+    retry: {
+      maxRetries: 2,
+      retryDelay: 150,
+      retryStatusCodes: [500],
+    },
+    timeout: 400,
+  })
+
+  const error = await retryClient.get('/chain-wide-timeout').then(
+    () => undefined,
+    (caught: unknown) => caught
+  )
+
+  expect(error).toBeInstanceOf(TimeoutError)
+  expect(callCount).toBeLessThan(3)
+})
+
+it('cancels the response body of a failed attempt before the backoff', async () => {
+  const events: string[] = []
+  let callCount = 0
+
+  const failedAttemptBody = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('{"error":"server"}'))
+      controller.close()
+    },
+    cancel: () => {
+      events.push('cancel-failed-attempt-body')
+    },
+  })
+
+  const retryClient = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: (async () => {
+      callCount += 1
+
+      if (callCount === 1) {
+        return new Response(failedAttemptBody, {
+          status: 500,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+
+      events.push(`fetch-${callCount}`)
+      return new Response('{"success":true}', {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as typeof fetch,
+    retry: {
+      maxRetries: 1,
+      retryDelay: 1,
+      retryStatusCodes: [500],
+    },
+  })
+
+  const response = await retryClient.get('/cancel-failed-attempt-body')
+
+  expect(response.data).toEqual({ success: true })
+  expect(callCount).toBe(2)
+  expect(events[0]).toBe('cancel-failed-attempt-body')
+  expect(events[1]).toBe('fetch-2')
+})
+
 it('should throw TimeoutError when request exceeds timeout', async () => {
   vi.useFakeTimers()
 
