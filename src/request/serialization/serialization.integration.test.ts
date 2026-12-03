@@ -2,8 +2,9 @@ import { HttpResponse, http } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 
 import { createHttpClient } from '../../client'
-import { NetworkError } from '../../errors'
+import { NetworkError, SerializationError } from '../../errors'
 import { server } from '../../testing/setup'
+import type { ExtendedRequestInit } from '../../types'
 
 const createTestClient = (config: any = {}) => {
   return createHttpClient({
@@ -393,6 +394,126 @@ describe('Custom Fetch Implementation', () => {
     expect(mockHandler).toHaveBeenCalled()
     expect(response.status).toBe(200)
     expect(response.data).toEqual({ message: 'native fetch' })
+  })
+})
+
+describe('Request Body Hardening', () => {
+  const createRecordingFetch = () => {
+    const inits: ExtendedRequestInit[] = []
+    const fetchStub = vi.fn(
+      async (_url: unknown, init?: ExtendedRequestInit) => {
+        inits.push(init as ExtendedRequestInit)
+        return new Response('{"success": true}', {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+    )
+    return { fetchStub, inits }
+  }
+
+  const createBodyTestClient = (
+    fetchStub: ReturnType<typeof createRecordingFetch>['fetchStub']
+  ) => createTestClient({ fetch: fetchStub as unknown as typeof fetch })
+
+  it('rejects a body on GET requests before fetch', async () => {
+    const { fetchStub } = createRecordingFetch()
+    const client = createBodyTestClient(fetchStub)
+
+    const error = await client
+      .get('/users', { body: 'x' as never })
+      .catch((cause: unknown) => cause)
+
+    expect(error).toBeInstanceOf(SerializationError)
+    expect((error as SerializationError).message).toContain('GET')
+    expect(fetchStub).not.toHaveBeenCalled()
+  })
+
+  it('rejects a body on lowercase method variants before fetch', async () => {
+    const { fetchStub } = createRecordingFetch()
+    const client = createBodyTestClient(fetchStub)
+
+    const error = await client
+      .request('/users', { method: 'get', body: 'x' })
+      .catch((cause: unknown) => cause)
+
+    expect(error).toBeInstanceOf(SerializationError)
+    expect((error as SerializationError).message).toContain('GET')
+    expect(fetchStub).not.toHaveBeenCalled()
+  })
+
+  it('allows a null body on GET requests', async () => {
+    const { fetchStub } = createRecordingFetch()
+    const client = createBodyTestClient(fetchStub)
+
+    await client.get('/users', { body: null as never })
+
+    expect(fetchStub).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects SharedArrayBuffer bodies', async () => {
+    const { fetchStub } = createRecordingFetch()
+    const client = createBodyTestClient(fetchStub)
+
+    const error = await client
+      .post('/upload', new SharedArrayBuffer(8))
+      .catch((cause: unknown) => cause)
+
+    expect(error).toBeInstanceOf(SerializationError)
+    expect((error as SerializationError).message).toContain('SharedArrayBuffer')
+    expect(fetchStub).not.toHaveBeenCalled()
+  })
+
+  it('rejects function bodies instead of posting their source', async () => {
+    const { fetchStub } = createRecordingFetch()
+    const client = createBodyTestClient(fetchStub)
+
+    const error = await client
+      .post('/f', () => 'never send me')
+      .catch((cause: unknown) => cause)
+
+    expect(error).toBeInstanceOf(SerializationError)
+    expect(fetchStub).not.toHaveBeenCalled()
+  })
+
+  it('serializes FormData bodies that fail instanceof across realms', async () => {
+    const { fetchStub, inits } = createRecordingFetch()
+    const client = createBodyTestClient(fetchStub)
+
+    // Sever the prototype so `instanceof FormData` fails while
+    // Symbol.toStringTag still reports 'FormData' — a FormData from
+    // another realm (iframe/worker) looks exactly like this.
+    const foreignFormData = new FormData()
+    foreignFormData.append('file', 'payload')
+    Reflect.setPrototypeOf(foreignFormData, null)
+    Object.defineProperty(foreignFormData, Symbol.toStringTag, {
+      value: 'FormData',
+    })
+
+    await client.post('/upload', foreignFormData)
+
+    expect(fetchStub).toHaveBeenCalledTimes(1)
+    expect(inits[0]?.body).toBe(foreignFormData)
+    expect(typeof inits[0]?.body).not.toBe('string')
+  })
+
+  it('sets duplex half only for streaming request bodies', async () => {
+    const { fetchStub, inits } = createRecordingFetch()
+    const client = createBodyTestClient(fetchStub)
+
+    await client.post(
+      '/upload',
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('chunk'))
+          controller.close()
+        },
+      })
+    )
+    await client.post('/users', { name: 'John' })
+
+    expect(inits[0]?.duplex).toBe('half')
+    expect(inits[1]?.duplex).toBeUndefined()
   })
 })
 
