@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 
 import { createHttpClient } from '../../client'
-import { HttpError } from '../../errors'
+import { HttpError, TimeoutError } from '../../errors'
 import type { RequestContext, ResponseType } from '../../types'
 import { expectRequestFailure } from '../../testing/stubs'
 
@@ -16,7 +16,7 @@ const okJsonFetch = (body: string) =>
       headers: jsonHeaders,
     })) as typeof fetch
 
-it('does not apply the request deadline to response middleware', async () => {
+it('ends response middleware at the request deadline', async () => {
   const client = createHttpClient({
     baseUrl: 'https://api.example.com',
     fetch: okJsonFetch('{"ok":true}'),
@@ -30,10 +30,24 @@ it('does not apply the request deadline to response middleware', async () => {
     },
   })
 
-  const response = await client.get('/users')
+  const error = await expectRequestFailure(client.get('/users'))
 
-  expect(response.status).toBe(200)
-  expect(response.data).toEqual({ ok: true, late: true })
+  expect(error).toBeInstanceOf(TimeoutError)
+  expect((error as TimeoutError).timeoutMs).toBe(100)
+})
+
+it('ends response middleware that never settles at the request deadline', async () => {
+  const client = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: okJsonFetch('{"ok":true}'),
+    timeout: 100,
+    onResponseMiddleware: () => new Promise<ResponseType<unknown>>(() => {}),
+  })
+
+  const error = await expectRequestFailure(client.get('/users'))
+
+  expect(error).toBeInstanceOf(TimeoutError)
+  expect((error as TimeoutError).timeoutMs).toBe(100)
 })
 
 it('rejects with the transport status when response middleware forges a success status', async () => {

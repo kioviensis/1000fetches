@@ -15,6 +15,65 @@ const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
 const jsonHeaders = { 'content-type': 'application/json' }
 
+it('does not fabricate client deadline metadata when the caller pre-aborts with a TimeoutError reason', async () => {
+  const callerError = new TimeoutError('caller-side deadline', undefined, {
+    method: 'GET',
+    timeoutMs: 42,
+    url: 'https://caller.example/own-clock',
+  })
+  const controller = new AbortController()
+  controller.abort(callerError)
+
+  const client = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: (async () =>
+      new Response('{"ok":true}', {
+        status: 200,
+        headers: jsonHeaders,
+      })) as typeof fetch,
+    timeout: 10_000,
+  })
+
+  const error = await expectRequestFailure(
+    client.get('/users', { signal: controller.signal })
+  )
+
+  expect(error).toBeInstanceOf(AbortError)
+  expect((error as AbortError).reason).toBe(callerError)
+})
+
+it('does not fabricate client deadline metadata when the caller aborts with a TimeoutError reason during response middleware', async () => {
+  const callerError = new TimeoutError('caller-side deadline', undefined, {
+    method: 'GET',
+    timeoutMs: 42,
+    url: 'https://caller.example/own-clock',
+  })
+  const controller = new AbortController()
+
+  const client = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: (async () =>
+      new Response('{"ok":true}', {
+        status: 200,
+        headers: jsonHeaders,
+      })) as typeof fetch,
+    timeout: 10_000,
+    onResponseMiddleware: async response => {
+      await delay(500)
+      return response
+    },
+  })
+
+  setTimeout(() => controller.abort(callerError), 10)
+
+  const error = await expectRequestFailure(
+    client.get('/users', { signal: controller.signal })
+  )
+
+  expect(error).toBeInstanceOf(AbortError)
+  expect((error as AbortError).reason).toBe(callerError)
+})
+
 const hangingJsonBody = () =>
   new ReadableStream<Uint8Array>({
     start(controller) {
