@@ -16,9 +16,15 @@ describe('request abort helpers', () => {
     const abortError = Object.assign(new Error('aborted'), {
       name: 'AbortError',
     })
+    const deadlineController = new AbortController()
+    deadlineController.abort(
+      new TimeoutError('Request timeout after 25ms', undefined, {
+        timeoutMs: 25,
+      })
+    )
 
     const error = normalizeExecutionError(abortError, {
-      didTimeout: true,
+      finalSignal: deadlineController.signal,
       timeout: 25,
     })
 
@@ -31,7 +37,6 @@ describe('request abort helpers', () => {
     controller.abort(new Error('caller stopped'))
 
     const error = normalizeExecutionError(new Error('fetch aborted'), {
-      didTimeout: false,
       finalSignal: controller.signal,
       timeout: 25,
     })
@@ -42,7 +47,6 @@ describe('request abort helpers', () => {
 
   it('standardizes non-error execution failures', () => {
     const error = normalizeExecutionError('bad failure', {
-      didTimeout: false,
       timeout: 25,
     })
 

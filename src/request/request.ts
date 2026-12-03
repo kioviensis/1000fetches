@@ -1,5 +1,6 @@
 import { processResponse } from '../response'
 import { releaseUnreadBody } from './body'
+import { TimeoutError } from '../errors'
 import { isReplayableBody } from './serialization'
 import {
   createCombinedSignal,
@@ -60,12 +61,16 @@ export async function executeHttpRequestWithRetry<TResponse>({
   let lastError: Error | undefined
 
   const chainController = new AbortController()
-  let didTimeout = false
   let chainTimeoutId: ReturnType<typeof setTimeout> | undefined
   if (timeout > 0) {
     chainTimeoutId = setTimeout(() => {
-      didTimeout = true
-      chainController.abort()
+      chainController.abort(
+        new TimeoutError(`Request timeout after ${timeout}ms`, undefined, {
+          method,
+          timeoutMs: timeout,
+          url,
+        })
+      )
     }, timeout)
   }
 
@@ -143,7 +148,6 @@ export async function executeHttpRequestWithRetry<TResponse>({
               await sleep(fastDelay, chainController.signal)
             } catch (sleepError) {
               throw normalizeExecutionError(sleepError, {
-                didTimeout,
                 finalSignal,
                 method,
                 timeout,
@@ -188,7 +192,6 @@ export async function executeHttpRequestWithRetry<TResponse>({
         return finalResponse
       } catch (error) {
         lastError = normalizeExecutionError(error, {
-          didTimeout,
           finalSignal,
           method,
           timeout,
@@ -249,7 +252,6 @@ export async function executeHttpRequestWithRetry<TResponse>({
           await sleep(delay, chainController.signal)
         } catch (sleepError) {
           throw normalizeExecutionError(sleepError, {
-            didTimeout,
             finalSignal,
             method,
             timeout,

@@ -4,6 +4,7 @@ import {
   TimeoutError,
   isAbortError as isBrandedAbortError,
   isClientError,
+  isTimeoutError,
 } from '../../errors'
 import { createStandardizedError } from '../../errors/handling'
 
@@ -21,28 +22,29 @@ export function assertValidTimeout(timeout: unknown): void {
 export function normalizeExecutionError(
   error: unknown,
   {
-    didTimeout,
     finalSignal,
     method,
     timeout,
     url,
   }: {
-    didTimeout: boolean
     finalSignal?: AbortSignal
     method?: string
     timeout: number
     url?: string
   }
 ): Error {
-  if (didTimeout) {
-    return new TimeoutError(
-      `Request timeout after ${timeout}ms`,
-      createStandardizedError(error, 'Request execution'),
-      { method, timeoutMs: timeout, url }
-    )
-  }
-
   const lastError = createStandardizedError(error, 'Request execution')
+  const deadlineError = readDeadlineError(finalSignal)
+
+  if (deadlineError) {
+    return lastError === deadlineError || isTimeoutError(lastError)
+      ? lastError
+      : new TimeoutError(`Request timeout after ${timeout}ms`, lastError, {
+          method,
+          timeoutMs: timeout,
+          url,
+        })
+  }
 
   if (isAbortError(lastError)) {
     if (lastError instanceof AbortError && lastError.reason !== undefined) {
@@ -223,6 +225,10 @@ function createCallerAbortError(signal: AbortSignal): Error {
 }
 
 function createAbortError(reason: unknown): Error {
+  if (isClientError(reason)) {
+    return reason
+  }
+
   if (reason instanceof AbortError) {
     return reason
   }
@@ -234,4 +240,11 @@ function createAbortError(reason: unknown): Error {
 
 function isSemanticError(error: Error): boolean {
   return isClientError(error) && !isBrandedAbortError(error)
+}
+
+function readDeadlineError(
+  signal: AbortSignal | undefined
+): TimeoutError | undefined {
+  const reason = readSignalReason(signal)
+  return isTimeoutError(reason) ? reason : undefined
 }
