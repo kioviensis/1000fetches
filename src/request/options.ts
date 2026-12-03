@@ -113,7 +113,7 @@ export function createRequestInit<TBody>({
       throw new SerializationError(
         `Request body is not allowed with ${method} requests`,
         undefined,
-        { method, url: context.url }
+        { method, url: context.url, stage: 'body' }
       )
     }
 
@@ -123,7 +123,7 @@ export function createRequestInit<TBody>({
   const serializedBody = serializeHttpRequestBody(
     context.body as TBody,
     serializeBody,
-    { method, url: context.url }
+    { method, url: context.url, stage: 'body' }
   )
   requestInit.body = serializedBody.body
 
@@ -203,7 +203,7 @@ function mergeRequestFetchOptions<TBody, TParams extends RequestParamsType>(
 function serializeHttpRequestBody<TBody>(
   body: TBody,
   serializeBody: SerializeBody<TBody> | undefined,
-  context?: { method?: string; url?: string }
+  context?: { method?: string; url?: string; stage?: 'body' }
 ): { body: BodyInit; contentType?: string } {
   if (!serializeBody) {
     return serializeRequestBody(body, context)

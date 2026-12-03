@@ -298,12 +298,15 @@ export class MiddlewareError extends Error implements HttpClientError {
   }
 }
 
+export type SerializationStage = 'query' | 'body' | 'response'
+
 export class SerializationError extends Error implements HttpClientError {
   public readonly name = 'SerializationError'
   public readonly status?: number
   public readonly method?: string
   public readonly url?: string
   public readonly responseType?: string
+  public readonly stage?: SerializationStage
   public override readonly cause?: Error
   public readonly [errorBrand] = 'SerializationError'
 
@@ -315,6 +318,7 @@ export class SerializationError extends Error implements HttpClientError {
       method?: string
       url?: string
       responseType?: string
+      stage?: SerializationStage
     }
   ) {
     super(message, { cause })
@@ -324,6 +328,7 @@ export class SerializationError extends Error implements HttpClientError {
       this.method = context.method
       this.url = context.url
       this.responseType = context.responseType
+      this.stage = context.stage
     }
   }
 }

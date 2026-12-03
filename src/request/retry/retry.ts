@@ -1,4 +1,4 @@
-import { isHttpError, isNetworkError } from '../../errors'
+import { HttpError, isHttpError, isNetworkError } from '../../errors'
 import type {
   HttpMethod,
   RetryContext,
@@ -113,6 +113,38 @@ export async function shouldRetry(
   }
 
   return false
+}
+
+export function canRetryWithoutParsing(
+  retryConfig: RetryPolicy | undefined,
+  status: number,
+  context: Pick<RetryContext, 'bodyReplayable' | 'method'>
+): boolean {
+  if (!retryConfig || retryConfig.shouldRetry || retryConfig.onRetry) {
+    return false
+  }
+
+  return (
+    context.bodyReplayable &&
+    isRetryMethodAllowed(context.method, retryConfig) &&
+    retryConfig.retryStatusCodes.includes(status)
+  )
+}
+
+export function createUnparsedHttpError(
+  response: Response,
+  method: string,
+  url: string
+): HttpError {
+  return new HttpError(
+    `HTTP ${response.status} ${response.statusText}`,
+    response.status,
+    response.statusText,
+    undefined,
+    response,
+    url,
+    method
+  )
 }
 
 export function calculateRetryDelay(

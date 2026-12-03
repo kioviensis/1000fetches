@@ -13,6 +13,7 @@ import type { SchemaValidator } from '../schema'
 import type {
   ContractableResponse,
   EnforcedPathParamsOptions,
+  HttpMethod,
   ExtractableResponse,
   HttpRequestOptions,
   InferContractSuccess,
@@ -34,15 +35,25 @@ type PathOptionsArgs<Path extends string, TOptions> = [
     ? [options: TOptions]
     : [options?: TOptions]
 
+type MethodScopedRequestOptions<
+  TMethod extends HttpMethod,
+  TBody,
+  TParams extends RequestParamsType,
+> = Omit<HttpRequestOptions<TBody, TParams>, 'method' | 'body'> & {
+  method?: TMethod
+  body?: Uppercase<TMethod> extends 'GET' | 'HEAD' ? undefined : TBody
+}
+
 type EnforcedHttpRequestOptions<
+  TMethod extends HttpMethod,
   TBody,
   TParams extends RequestParamsType,
   Path extends string,
 > = RequirePathParams<
   AssertSupportedPath<Path>,
   string extends Path
-    ? HttpRequestOptions<TBody, TParams>
-    : Omit<HttpRequestOptions<TBody, TParams>, 'pathParams'>
+    ? MethodScopedRequestOptions<TMethod, TBody, TParams>
+    : Omit<MethodScopedRequestOptions<TMethod, TBody, TParams>, 'pathParams'>
 >
 
 function createExtractableResponse<T>(
@@ -260,11 +271,12 @@ export function createHttpClient<TSerializedBody = unknown>(
       Path extends string = string,
       TBody extends TSerializedBody = TSerializedBody,
       TParams extends RequestParamsType = RequestParamsType,
+      TMethod extends HttpMethod = 'GET',
     >(
       url: Path,
       ...args: PathOptionsArgs<
         Path,
-        EnforcedHttpRequestOptions<TBody, TParams, Path>
+        EnforcedHttpRequestOptions<TMethod, TBody, TParams, Path>
       >
     ) =>
       createContractableResponse<

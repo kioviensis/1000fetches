@@ -24,6 +24,7 @@ export async function processResponse<T = unknown>(
     method: options.method,
     url: options.url,
     responseType: undefined as string | undefined,
+    stage: 'response' as const,
   }
 
   let data: unknown

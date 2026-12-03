@@ -43,22 +43,27 @@ export function sanitizeFetchOptions(
 
 type SerializationContext = { method?: string; url?: string }
 
+function withStage(stage: 'query' | 'body', context?: SerializationContext) {
+  return { ...context, stage }
+}
+
 export function serializeQueryParams(
   params: RequestParamsType,
   context?: SerializationContext
 ): string {
   const searchParams = new URLSearchParams()
+  const stagedContext = withStage('query', context)
 
   for (const [key, value] of Object.entries(params)) {
     if (Array.isArray(value)) {
       for (const item of value) {
         if (item !== undefined && item !== null) {
-          assertFiniteQueryValue(key, item, context)
+          assertFiniteQueryValue(key, item, stagedContext)
           searchParams.append(key, serializeQueryValue(item))
         }
       }
     } else if (value !== undefined && value !== null) {
-      assertFiniteQueryValue(key, value, context)
+      assertFiniteQueryValue(key, value, stagedContext)
       searchParams.append(
         key,
         serializeQueryValue(value as string | number | boolean | Date)
@@ -76,6 +81,8 @@ export function serializeRequestBody(
   body: BodyInit
   contentType?: string
 } {
+  const stagedContext = withStage('body', context)
+
   if (ArrayBuffer.isView(body)) {
     const bytes = new Uint8Array(body.buffer, body.byteOffset, body.byteLength)
     return { body: new Uint8Array(bytes).buffer }
@@ -87,7 +94,7 @@ export function serializeRequestBody(
     throw new SerializationError(
       'SharedArrayBuffer is not serializable as a request body',
       undefined,
-      context
+      stagedContext
     )
   }
 
@@ -116,7 +123,7 @@ export function serializeRequestBody(
       throw new SerializationError(
         createErrorMessage('Failed to serialize request body', error),
         error instanceof Error ? error : undefined,
-        context
+        stagedContext
       )
     }
   }
@@ -128,7 +135,7 @@ export function serializeRequestBody(
   throw new SerializationError(
     `Request body of type ${bodyTag} is not serializable`,
     undefined,
-    context
+    stagedContext
   )
 }
 

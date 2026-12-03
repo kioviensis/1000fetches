@@ -433,7 +433,7 @@ describe('Request Body Hardening', () => {
     const client = createBodyTestClient(fetchStub)
 
     const error = await client
-      .request('/users', { method: 'get', body: 'x' })
+      .request('/users', { method: 'get', body: 'x' as never })
       .catch((cause: unknown) => cause)
 
     expect(error).toBeInstanceOf(SerializationError)

@@ -1,4 +1,5 @@
 import { processResponse } from '../response'
+import { releaseUnreadBody } from './body'
 import { isReplayableBody } from './serialization'
 import {
   createCombinedSignal,
@@ -106,10 +107,53 @@ export async function executeHttpRequestWithRetry<TResponse>({
           finalSignal,
           settled => {
             if (settled instanceof Response) {
-              void settled.body?.cancel().catch(() => undefined)
+              releaseUnreadBody(settled)
             }
           }
         )
+
+        if (
+          attempt < maxRetries &&
+          retryHelpers &&
+          mergedRetryOptions &&
+          !onResponseMiddleware &&
+          !isExpectedStatus(response.status) &&
+          retryHelpers.canRetryWithoutParsing(
+            mergedRetryOptions,
+            response.status,
+            { bodyReplayable, method }
+          )
+        ) {
+          const fastError = retryHelpers.createUnparsedHttpError(
+            response,
+            method,
+            url
+          )
+          const fastDelay = retryHelpers.calculateRetryDelay(
+            attempt,
+            mergedRetryOptions,
+            fastError
+          )
+
+          if (fastDelay !== undefined) {
+            releaseUnreadBody(response)
+            cleanupSignal()
+
+            try {
+              await sleep(fastDelay, chainController.signal)
+            } catch (sleepError) {
+              throw normalizeExecutionError(sleepError, {
+                didTimeout,
+                finalSignal,
+                method,
+                timeout,
+                url,
+              })
+            }
+
+            continue
+          }
+        }
 
         const responseData = await processResponse<TResponse>(response, {
           responseType,
@@ -184,7 +228,7 @@ export async function executeHttpRequestWithRetry<TResponse>({
           throw lastError
         }
 
-        void response?.body?.cancel().catch(() => undefined)
+        releaseUnreadBody(response)
 
         try {
           await retryHelpers.notifyRetry(mergedRetryOptions, {
