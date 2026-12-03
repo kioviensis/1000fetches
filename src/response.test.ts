@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 
-import { SerializationError } from './errors'
+import { SerializationError, type SerializationStage } from './errors'
 import { processResponse } from './response'
 import type { ResponseType } from './types'
 
@@ -83,7 +83,7 @@ it('attaches request context to response serialization errors', async () => {
     status?: number
     method?: string
     url?: string
-    stage?: 'query' | 'body' | 'response'
+    stage?: SerializationStage
   }
   expect(serialized.status).toBe(200)
   expect(serialized.method).toBe('GET')

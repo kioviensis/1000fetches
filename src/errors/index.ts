@@ -14,6 +14,7 @@ export {
   SerializationError,
   TimeoutError,
   type ClientError,
+  type SerializationStage,
   isAbortError,
   isAsyncSchemaValidationError,
   isClientError,

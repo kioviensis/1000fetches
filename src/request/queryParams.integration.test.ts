@@ -318,5 +318,7 @@ it('attaches method and url context to a rejected query parameter', async () => 
 
   expect(error).toBeInstanceOf(SerializationError)
   expect((error as SerializationError).method).toBe('GET')
-  expect((error as SerializationError).url).toBe('https://api.example.com/users')
+  expect((error as SerializationError).url).toBe(
+    'https://api.example.com/users'
+  )
 })

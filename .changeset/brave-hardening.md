@@ -21,11 +21,11 @@ Breaking changes and hardening for the HTTP client.
 - Response: `rawHeaders` Headers field, binary-safe unknown content types, empty 200 JSON returns `undefined`.
 - Errors are branded with cross-build guards; `NetworkError`/`TimeoutError` carry request metadata.
 - Client config is snapshotted at creation.
-- new `isClientError` umbrella guard and `ClientError` union type: one check catches every library error, including future classes
-- deadline exits during retry backoff now classify as `TimeoutError` with method/url/timeoutMs metadata (was a generic `AbortError`)
 - request-side `SerializationError`s (query params, GET/HEAD body, body serialization) now carry `method`/`url` context
-- `request()` rejects a `body` for `GET`/`HEAD` at compile time (runtime rejection unchanged; custom method strings keep runtime-only enforcement)
-- default-policy retries no longer parse or read retryable failure bodies — they are cancelled; the final failure is always fully parsed
-- `SerializationError` gains a `stage` field: `'query' | 'body' | 'response'`
-- `isClientError` umbrella guard, `ClientError` union, and per-error `method`/`url` context
-- deadline exits classify by abort reason: `TimeoutError` is produced once at the deadline source and carries through every path, including backoff sleeps with a caller signal active
+- `request()` rejects a `body` for `GET`/`HEAD` at compile time (runtime rejection unchanged; custom method strings keep runtime-only enforcement). Note for users who pass explicit type arguments: `TMethod` is the fourth parameter of `request()` and defaults to `'GET'`, so a three-argument type call like `request<Path, TBody, TParams>` now compiles as a GET and rejects a `POST` body — pass the method through options and let inference set `TMethod`.
+- default-policy retries no longer parse or read retryable failure bodies — they are cancelled; the final failure is always read and parsed, or its parse failure is reported through `parseError`, and its body stays available on `HttpError.response`
+- `SerializationError` gains a `stage` field: `'query' | 'body' | 'response'`; the `SerializationStage` type is exported from the package root
+- `isClientError` umbrella guard and `ClientError` union type: one check catches every library error, including future classes
+- deadline exits classify by abort reason: `TimeoutError` is produced once at the deadline source and carries through every path — backoff sleeps, body reads, and response middleware — with `method`/`url`/`timeoutMs` metadata (was a generic `AbortError` in the backoff window)
+- response middleware is now raced against the request deadline: a hook that settles after the deadline or never settles ends in `TimeoutError` instead of delaying or hanging the request (breaking: such hooks previously completed)
+- a caller aborting with its own branded `TimeoutError` reason surfaces that error with its own metadata; the client no longer fabricates `Request timeout after …` deadline metadata for an abort its own timer did not cause

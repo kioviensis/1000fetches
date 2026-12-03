@@ -163,7 +163,7 @@ const api = createHttpClient({
 
 Middleware can observe requests and responses, but it can also mutate them. Each middleware option accepts a single hook or an array of hooks, run in order (arrays are copied at client creation). During request middleware, `context.url` is the pre-join path — `baseUrl` is joined after request middleware. A middleware rewrite to an absolute URL bypasses `baseUrl`; a relative rewrite keeps it. Keep middleware side-effect-light; use mutation only when dynamic defaults are not enough.
 
-The transport status is captured before response middleware runs, so response hooks can reshape `data` but cannot forge the status used for success/error classification. Response middleware is raced against the caller's `signal`, but not against the request deadline.
+The transport status is captured before response middleware runs, so response hooks can reshape `data` but cannot forge the status used for success/error classification. Response middleware is raced against the caller's `signal` and the request deadline.
 
 ### Error Middleware
 
@@ -313,9 +313,9 @@ await api.delete('/users/:id', {
 
 ### <samp>Retry Options</samp>
 
-Retries are disabled unless you set client `retry`, request `retry: true`, or request retry settings. The built-in policy retries idempotent methods by default (`GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE`), honors `Retry-After`, supports jitter, and never retries one-shot `ReadableStream` request bodies. A `Retry-After` longer than `maxRetryDelay` stops the retry chain instead of retrying early with a clamped delay. When a `timeout` is set, one deadline covers the whole chain — all attempts and backoff sleeps.
+Retries are disabled unless you set client `retry`, request `retry: true`, or request retry settings. The built-in policy retries idempotent methods by default (`GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE`), honors `Retry-After`, supports jitter, and never retries one-shot `ReadableStream` request bodies. A `Retry-After` longer than `maxRetryDelay` stops the retry chain instead of retrying early with a clamped delay. When a `timeout` is set, one deadline covers the whole chain — all attempts, backoff sleeps, and response middleware.
 
-With the default policy (no custom `shouldRetry`, no `onRetry`, no response middleware), retryable failure bodies are not parsed or read at all — only cancelled — so large error payloads cost nothing on the retry path. The final failure is always fully parsed. Custom hooks and middleware always see fully parsed errors.
+With the default policy (no custom `shouldRetry`, no `onRetry`, no response middleware), retryable failure bodies are not parsed or read at all — only cancelled — so large error payloads cost nothing on the retry path. The final failure is always read and parsed, or its parse failure is reported through `parseError`; its body stays available on `HttpError.response`. Custom hooks and middleware always see fully parsed errors.
 
 ```ts
 const api = createHttpClient({
