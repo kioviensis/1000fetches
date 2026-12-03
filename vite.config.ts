@@ -46,24 +46,6 @@ export default defineConfig(({ mode }) => {
           propertyReadSideEffects: false,
         },
       },
-      minify: 'terser',
-      terserOptions: {
-        compress: {
-          drop_console: true,
-          drop_debugger: true,
-          pure_funcs: [
-            'console.log',
-            'console.info',
-            'console.debug',
-            'console.warn',
-          ],
-          unused: true,
-          dead_code: true,
-        },
-        mangle: {
-          keep_fnames: false,
-        },
-      },
       sourcemap: true,
     },
   }

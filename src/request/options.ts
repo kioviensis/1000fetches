@@ -160,11 +160,11 @@ function mergeRequestParams<TParams extends RequestParamsType>(
   params: TParams | undefined
 ): RequestParamsType | undefined {
   if (!defaults) {
-    return params
+    return params ? { ...params } : params
   }
 
   if (!params) {
-    return defaults
+    return { ...defaults }
   }
 
   return {

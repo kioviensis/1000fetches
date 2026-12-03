@@ -13,6 +13,7 @@ const rootExports = [
   'InvalidBaseUrlError',
   'InvalidContractError',
   'InvalidSchemaError',
+  'InvalidTimeoutError',
   'MiddlewareError',
   'NetworkError',
   'PathParameterError',
@@ -21,6 +22,20 @@ const rootExports = [
   'TimeoutError',
   'createHttpClient',
   'createSchemaValidator',
+  'isAbortError',
+  'isAsyncSchemaValidationError',
+  'isContractValidationError',
+  'isHttpError',
+  'isInvalidBaseUrlError',
+  'isInvalidContractError',
+  'isInvalidSchemaError',
+  'isInvalidTimeoutError',
+  'isMiddlewareError',
+  'isNetworkError',
+  'isPathParameterError',
+  'isSchemaValidationError',
+  'isSerializationError',
+  'isTimeoutError',
 ]
 
 function assertExportShape(actual, expected, label) {

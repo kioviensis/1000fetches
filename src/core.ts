@@ -100,7 +100,7 @@ export function createHttpRequest<TSerializedBody = unknown>(
 ) {
   const {
     baseUrl = '',
-    headers: defaultHeaders = {},
+    headers: callerHeaders,
     timeout: defaultTimeout = 30_000,
     fetch: customFetch,
     serializeBody: customSerializeBody,
@@ -110,6 +110,7 @@ export function createHttpRequest<TSerializedBody = unknown>(
     onResponseMiddleware,
     onErrorMiddleware,
   } = config
+  const defaultHeaders: HttpHeaders = callerHeaders ? { ...callerHeaders } : {}
   const usesNativeFetch = customFetch === undefined
 
   const asArray = <T>(value: T | T[]): T[] =>
