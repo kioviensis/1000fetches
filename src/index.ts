@@ -78,3 +78,7 @@ export type {
 export type { HttpClient } from './client'
 export type { HttpClientConfig } from './core'
 export type { SchemaValidator } from './schema'
+export type {
+  RequestMiddleware,
+  ResponseMiddleware,
+} from './request/middleware'

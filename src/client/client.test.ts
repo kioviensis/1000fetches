@@ -272,6 +272,26 @@ it('defaults an omitted timeout to a 30000ms deadline', async () => {
   }
 })
 
+it('head requests return no body data', async () => {
+  let recordedInit: RequestInit | undefined
+  const client = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: (async (_url, init) => {
+      recordedInit = init
+      return new Response(null, {
+        status: 200,
+        statusText: 'OK',
+      })
+    }) as typeof fetch,
+  })
+
+  const response = await client.head('/users')
+
+  expect(response.status).toBe(200)
+  expect(response.data).toBeUndefined()
+  expect(recordedInit?.method).toBe('HEAD')
+})
+
 it('snapshots config headers at client creation', async () => {
   const headers = { auth: 'token-1' }
   let recordedInit: RequestInit | undefined

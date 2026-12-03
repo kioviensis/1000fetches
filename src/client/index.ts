@@ -27,10 +27,25 @@ import type {
   RequirePathParams,
 } from '../utils'
 
+interface ForbiddenBodyError {
+  readonly __error: 'GET/HEAD requests cannot carry a body; use post/put/patch or request(url, { method: "POST" })'
+}
+
+interface UnsupportedPathPattern {
+  readonly __error: 'Optional path params are supported only at the end of the path'
+}
+
+type BodylessPathParamsOptions<
+  TParams extends RequestParamsType,
+  Path extends string,
+> = Omit<EnforcedPathParamsOptions<never, TParams, Path>, 'body'> & {
+  body?: ForbiddenBodyError
+}
+
 type PathOptionsArgs<Path extends string, TOptions> = [
   AssertSupportedPath<Path>,
 ] extends [never]
-  ? [options: never]
+  ? [options: UnsupportedPathPattern]
   : HasRequiredParams<AssertSupportedPath<Path>> extends true
     ? [options: TOptions]
     : [options?: TOptions]
@@ -41,7 +56,7 @@ type MethodScopedRequestOptions<
   TParams extends RequestParamsType,
 > = Omit<HttpRequestOptions<TBody, TParams>, 'method' | 'body'> & {
   method?: TMethod
-  body?: Uppercase<TMethod> extends 'GET' | 'HEAD' ? undefined : TBody
+  body?: Uppercase<TMethod> extends 'GET' | 'HEAD' ? ForbiddenBodyError : TBody
 }
 
 type EnforcedHttpRequestOptions<
@@ -176,10 +191,7 @@ export function createHttpClient<TSerializedBody = unknown>(
     TParams extends RequestParamsType = RequestParamsType,
   >(
     url: Path,
-    ...args: PathOptionsArgs<
-      Path,
-      EnforcedPathParamsOptions<never, TParams, Path>
-    >
+    ...args: PathOptionsArgs<Path, BodylessPathParamsOptions<TParams, Path>>
   ) {
     return createContractableResponse<
       Path,
@@ -192,7 +204,7 @@ export function createHttpClient<TSerializedBody = unknown>(
       {
         ...(args[0] ?? {}),
         method: 'GET',
-      },
+      } as HttpRequestOptions<never, TParams>,
       requestHandler,
       schemaValidator
     )
@@ -232,6 +244,29 @@ export function createHttpClient<TSerializedBody = unknown>(
   return {
     get,
 
+    head: <
+      Path extends string = string,
+      TParams extends RequestParamsType = RequestParamsType,
+    >(
+      url: Path,
+      ...args: PathOptionsArgs<Path, BodylessPathParamsOptions<TParams, Path>>
+    ) =>
+      createContractableResponse<
+        Path,
+        unknown,
+        TSerializedBody,
+        never,
+        TParams
+      >(
+        url,
+        {
+          ...(args[0] ?? {}),
+          method: 'HEAD',
+        } as HttpRequestOptions<never, TParams>,
+        requestHandler,
+        schemaValidator
+      ),
+
     post: createBodyMethod('POST'),
 
     put: createBodyMethod('PUT'),
@@ -243,10 +278,7 @@ export function createHttpClient<TSerializedBody = unknown>(
       TParams extends RequestParamsType = RequestParamsType,
     >(
       url: Path,
-      ...args: PathOptionsArgs<
-        Path,
-        EnforcedPathParamsOptions<never, TParams, Path>
-      >
+      ...args: PathOptionsArgs<Path, BodylessPathParamsOptions<TParams, Path>>
     ) =>
       createContractableResponse<
         Path,
@@ -259,7 +291,7 @@ export function createHttpClient<TSerializedBody = unknown>(
         {
           ...(args[0] ?? {}),
           method: 'DELETE',
-        },
+        } as HttpRequestOptions<never, TParams>,
         requestHandler,
         schemaValidator
       ),
@@ -285,7 +317,12 @@ export function createHttpClient<TSerializedBody = unknown>(
         TSerializedBody,
         TBody,
         TParams
-      >(url, args[0] ?? {}, requestHandler, schemaValidator),
+      >(
+        url,
+        (args[0] as HttpRequestOptions<TBody, TParams>) ?? {},
+        requestHandler,
+        schemaValidator
+      ),
   }
 }
 

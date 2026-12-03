@@ -19,4 +19,12 @@ jsonClient.request('/users', { method: 'GET' })
 
 jsonClient.request('/users', { method: 'HEAD' })
 
+jsonClient.head('/users')
+
+// @ts-expect-error the head builder cannot carry a body
+jsonClient.head('/users', { body: { name: 'Ada' } })
+
+// @ts-expect-error the get builder cannot carry a body
+jsonClient.get('/users', { body: { name: 'Ada' } })
+
 jsonClient.request('/users')

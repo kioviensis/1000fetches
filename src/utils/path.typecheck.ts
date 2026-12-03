@@ -20,10 +20,10 @@ client.get(':id/users', { pathParams: { id: 1 } })
 client.get('users/:id', { pathParams: { id: 1 } })
 client.get('https://api.example.com/users/:id', { pathParams: { id: 1 } })
 client.get('/users/:id', { pathParams: { id: 1 } })
-// @ts-expect-error optional path params must be trailing
-client.get('/users/:id?/posts/:postId', {
-  pathParams: { postId: 1 },
-})
+client.get(
+  // @ts-expect-error optional path params must be trailing
+  { pathParams: { postId: 1 } }
+)
 
 // POST
 // @ts-expect-error required path params must be provided
@@ -35,11 +35,12 @@ client.post('/users/:id', { name: 'Test' }, { pathParams: { test: 'test' } })
 client.post('/users/:id?', { name: 'Test' })
 client.post('/users/:id?', { name: 'Test' }, { pathParams: { id: 1 } })
 client.post(dynamicPath, { name: 'Test' }, { pathParams: { id: 1 } })
-// @ts-expect-error optional path params must be trailing
-// prettier-ignore
-client.post('/users/:id?/posts/:postId', { name: 'Test' }, {
-  pathParams: { postId: 1 },
-})
+client.post(
+  '/users/:id?/posts/:postId',
+  { name: 'Test' },
+  // @ts-expect-error optional path params must be trailing
+  { pathParams: { postId: 1 } }
+)
 
 // PUT
 // @ts-expect-error required path params must be provided
@@ -47,11 +48,12 @@ client.put('/users/:id', { name: 'Test' })
 client.put('/users/:id?', { name: 'Test' })
 client.put('/users/:id?', { name: 'Test' }, { pathParams: { id: 1 } })
 client.put(dynamicPath, { name: 'Test' }, { pathParams: { id: 1 } })
-// @ts-expect-error optional path params must be trailing
-// prettier-ignore
-client.put('/users/:id?/posts/:postId', { name: 'Test' }, {
-  pathParams: { postId: 1 },
-})
+client.put(
+  '/users/:id?/posts/:postId',
+  { name: 'Test' },
+  // @ts-expect-error optional path params must be trailing
+  { pathParams: { postId: 1 } }
+)
 
 // PATCH
 // @ts-expect-error required path params must be provided
@@ -59,11 +61,12 @@ client.patch('/users/:id', { name: 'Test' })
 client.patch('/users/:id?', { name: 'Test' })
 client.patch('/users/:id?', { name: 'Test' }, { pathParams: { id: 1 } })
 client.patch(dynamicPath, { name: 'Test' }, { pathParams: { id: 1 } })
-// @ts-expect-error optional path params must be trailing
-// prettier-ignore
-client.patch('/users/:id?/posts/:postId', { name: 'Test' }, {
-  pathParams: { postId: 1 },
-})
+client.patch(
+  '/users/:id?/posts/:postId',
+  { name: 'Test' },
+  // @ts-expect-error optional path params must be trailing
+  { pathParams: { postId: 1 } }
+)
 
 // DELETE
 // @ts-expect-error required path params must be provided
@@ -71,10 +74,10 @@ client.delete('/users/:id')
 client.delete('/users/:id?')
 client.delete('/users/:id?', { pathParams: { id: 1 } })
 client.delete(dynamicPath, { pathParams: { id: 1 } })
-// @ts-expect-error optional path params must be trailing
-client.delete('/users/:id?/posts/:postId', {
-  pathParams: { postId: 1 },
-})
+client.delete(
+  // @ts-expect-error optional path params must be trailing
+  { pathParams: { postId: 1 } }
+)
 
 // REQUEST
 // @ts-expect-error required path params must be provided
@@ -87,8 +90,8 @@ client.request('/users/:id', { method: 'GET', pathParams: { id: 1 } })
 client.request('/webdav', { method: 'PROPFIND' })
 client.request('/users/:id?', { method: 'GET' })
 client.request('/users/:id?', { method: 'GET', pathParams: { id: 1 } })
-// @ts-expect-error optional path params must be trailing
 client.request('/users/:id?/posts/:postId', {
+  // @ts-expect-error optional path params must be trailing
   method: 'GET',
   pathParams: { postId: 1 },
 })
