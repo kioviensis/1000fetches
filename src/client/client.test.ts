@@ -11,6 +11,7 @@ import {
   TimeoutError,
 } from '../errors'
 import { ResponseType } from '../types'
+import { abortSettledFetch } from '../testing/stubs'
 
 const userSchema = z.object({
   id: z.number(),
@@ -205,6 +206,90 @@ it('handles request cancellation with AbortController', async () => {
     name: 'AbortError',
     message: 'Request aborted by caller',
   })
+})
+
+it('treats a zero timeout as no deadline and completes slow requests', async () => {
+  const client = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: (async (_url: RequestInfo | URL, init?: RequestInit) => {
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => resolve(undefined), 300)
+        init?.signal?.addEventListener(
+          'abort',
+          () => {
+            clearTimeout(timer)
+            reject(new DOMException('This operation was aborted', 'AbortError'))
+          },
+          { once: true }
+        )
+      })
+      return new Response('{"ok":true}', {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as typeof fetch,
+    timeout: 0,
+  })
+
+  const response = await client.get('/users')
+
+  expect(response.status).toBe(200)
+  expect(response.data).toEqual({ ok: true })
+})
+
+it('throws at client creation when the timeout exceeds the safe timer range', () => {
+  expect(() =>
+    createHttpClient({
+      baseUrl: 'https://api.example.com',
+      timeout: 2_147_483_648,
+    })
+  ).toThrow(/timeout/i)
+})
+
+it('throws at client creation when the timeout is negative', () => {
+  expect(() =>
+    createHttpClient({
+      baseUrl: 'https://api.example.com',
+      timeout: -50,
+    })
+  ).toThrow(/timeout/i)
+})
+
+it('throws at client creation when the timeout is not a number', () => {
+  expect(() =>
+    createHttpClient({
+      baseUrl: 'https://api.example.com',
+      timeout: Number.NaN,
+    })
+  ).toThrow(/timeout/i)
+})
+
+it('rejects a per-request negative timeout before calling fetch', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(
+    new Response('{"ok":true}', {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })
+  )
+  const client = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: fetchMock as typeof fetch,
+  })
+
+  await expect(() => client.get('/users', { timeout: -5 })).rejects.toThrow(
+    /timeout/i
+  )
+  expect(fetchMock).not.toHaveBeenCalled()
+})
+
+it('keeps aborting a hanging request when a short timeout is set', async () => {
+  const client = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: abortSettledFetch(),
+    timeout: 50,
+  })
+
+  await expect(client.get('/users')).rejects.toBeInstanceOf(TimeoutError)
 })
 
 it('supports custom HTTP methods via request()', async () => {
