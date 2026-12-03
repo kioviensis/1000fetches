@@ -24,3 +24,8 @@ Breaking changes and hardening for the HTTP client.
 - new `isClientError` umbrella guard and `ClientError` union type: one check catches every library error, including future classes
 - deadline exits during retry backoff now classify as `TimeoutError` with method/url/timeoutMs metadata (was a generic `AbortError`)
 - request-side `SerializationError`s (query params, GET/HEAD body, body serialization) now carry `method`/`url` context
+- `request()` rejects a `body` for `GET`/`HEAD` at compile time (runtime rejection unchanged; custom method strings keep runtime-only enforcement)
+- default-policy retries no longer parse or read retryable failure bodies — they are cancelled; the final failure is always fully parsed
+- `SerializationError` gains a `stage` field: `'query' | 'body' | 'response'`
+- `isClientError` umbrella guard, `ClientError` union, and per-error `method`/`url` context
+- deadline exits classify by abort reason: `TimeoutError` is produced once at the deadline source and carries through every path, including backoff sleeps with a caller signal active

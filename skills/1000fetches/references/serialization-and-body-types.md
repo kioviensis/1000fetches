@@ -11,7 +11,8 @@ Native body values such as `FormData`, `URLSearchParams`, `Blob`,
 fetch bodies; cross-realm instances are detected via `toString` tags, so
 `FormData` from another realm works. `SharedArrayBuffer` and non-serializable
 values (for example functions) throw. `GET`/`HEAD` requests with a non-null
-body throw `SerializationError` before fetch. Body requests set
+body throw `SerializationError` before fetch, and `request()` rejects a
+`body` for `GET`/`HEAD` at compile time. Body requests set
 `duplex: 'half'` only for `ReadableStream` bodies. `ReadableStream` bodies are
 one-shot and are not replayed by built-in retries.
 

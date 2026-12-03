@@ -184,7 +184,7 @@ const api = createHttpClient({
 
 ### Error Handling
 
-Every error class carries a `Symbol.for` brand, and the package exports guard predicates — `isHttpError`, `isNetworkError`, `isTimeoutError`, `isAbortError`, `isSerializationError`, `isSchemaValidationError`, `isContractValidationError`, `isInvalidContractError`, `isPathParameterError`, `isMiddlewareError`, `isInvalidSchemaError`, `isAsyncSchemaValidationError`, `isInvalidBaseUrlError`, and `isInvalidTimeoutError`. Prefer the guards over `instanceof`: they also work in mixed CJS/ESM installs where `instanceof` fails.
+Every error class carries a `Symbol.for` brand, and the package exports guard predicates — `isHttpError`, `isNetworkError`, `isTimeoutError`, `isAbortError`, `isSerializationError`, `isSchemaValidationError`, `isContractValidationError`, `isInvalidContractError`, `isPathParameterError`, `isMiddlewareError`, `isInvalidSchemaError`, `isAsyncSchemaValidationError`, `isInvalidBaseUrlError`, and `isInvalidTimeoutError` — plus one umbrella guard, `isClientError`, that matches every library error including future classes. Prefer the guards over `instanceof`: they also work in mixed CJS/ESM installs where `instanceof` fails.
 
 ```ts
 import {
@@ -222,7 +222,7 @@ try {
 }
 ```
 
-Errors carry their context: `NetworkError` has `.method` and `.url`, `TimeoutError` has `.method`, `.url`, and `.timeoutMs`, `AbortError` keeps the caller's abort reason in `.reason`, and `SerializationError` carries status, method, URL, and response type.
+Errors carry their context: `NetworkError` has `.method` and `.url`, `TimeoutError` has `.method`, `.url`, and `.timeoutMs`, `AbortError` keeps the caller's abort reason in `.reason`, and `SerializationError` carries status, method, URL, response type, and a `stage` of `'query'`, `'body'`, or `'response'` telling where serialization failed.
 
 ## API Reference
 
@@ -314,6 +314,8 @@ await api.delete('/users/:id', {
 ### <samp>Retry Options</samp>
 
 Retries are disabled unless you set client `retry`, request `retry: true`, or request retry settings. The built-in policy retries idempotent methods by default (`GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE`), honors `Retry-After`, supports jitter, and never retries one-shot `ReadableStream` request bodies. A `Retry-After` longer than `maxRetryDelay` stops the retry chain instead of retrying early with a clamped delay. When a `timeout` is set, one deadline covers the whole chain — all attempts and backoff sleeps.
+
+With the default policy (no custom `shouldRetry`, no `onRetry`, no response middleware), retryable failure bodies are not parsed or read at all — only cancelled — so large error payloads cost nothing on the retry path. The final failure is always fully parsed. Custom hooks and middleware always see fully parsed errors.
 
 ```ts
 const api = createHttpClient({

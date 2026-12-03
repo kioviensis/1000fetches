@@ -33,7 +33,7 @@ status maps accept concrete `2xx` and `3xx` status codes, such as `202` or
 `304`. Error status maps accept concrete `4xx` and `5xx` status codes, such as
 `400` or `409`. Do not use range keys such as `2xx`, `4xx`, or `5xx`.
 
-Handle specific errors with the exported guard predicates instead of `instanceof`: every error class is branded with `Symbol.for`, and the guards work in mixed CJS/ESM installs where `instanceof` fails. Available guards: `isHttpError`, `isNetworkError`, `isTimeoutError`, `isAbortError`, `isSerializationError`, `isSchemaValidationError` (also accepts `ContractValidationError`), `isContractValidationError`, `isInvalidContractError`, `isPathParameterError`, `isMiddlewareError`, `isInvalidSchemaError`, `isAsyncSchemaValidationError`, `isInvalidBaseUrlError`, and `isInvalidTimeoutError`.
+Handle specific errors with the exported guard predicates instead of `instanceof`: every error class is branded with `Symbol.for`, and the guards work in mixed CJS/ESM installs where `instanceof` fails. Available guards: `isHttpError`, `isNetworkError`, `isTimeoutError`, `isAbortError`, `isSerializationError`, `isSchemaValidationError` (also accepts `ContractValidationError`), `isContractValidationError`, `isInvalidContractError`, `isPathParameterError`, `isMiddlewareError`, `isInvalidSchemaError`, `isAsyncSchemaValidationError`, `isInvalidBaseUrlError`, and `isInvalidTimeoutError`. The umbrella guard `isClientError` matches every library error, including classes added later.
 
 ```ts
 try {
@@ -50,6 +50,6 @@ try {
 }
 ```
 
-Errors carry context: `NetworkError` has `.method` and `.url`; `TimeoutError` has `.method`, `.url`, and `.timeoutMs`; `AbortError` keeps the caller's abort reason in `.reason`; `SerializationError` carries status, method, URL, and response type. A request deadline never converts a caller abort into a timeout.
+Errors carry context: `NetworkError` has `.method` and `.url`; `TimeoutError` has `.method`, `.url`, and `.timeoutMs`; `AbortError` keeps the caller's abort reason in `.reason`; `SerializationError` carries status, method, URL, response type, and a `stage` of `'query'`, `'body'`, or `'response'`. A request deadline never converts a caller abort into a timeout.
 
 Prefer `.data()` when the caller only needs the parsed body. Use `.void()` for endpoints where a successful response body should be ignored. Keep the full response when status, headers, URL, or raw `Response` matters.
