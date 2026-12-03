@@ -736,3 +736,48 @@ it('should throw TimeoutError when request exceeds timeout', async () => {
     vi.useRealTimers()
   }
 })
+
+it('keeps the retry chain when releasing the failed body rejects', async () => {
+  let callCount = 0
+
+  const rejectingBody = {
+    cancel: () => Promise.reject(new Error('release exploded')),
+  } as unknown as ReadableStream<Uint8Array<ArrayBuffer>>
+
+  class ResponseWithRejectingBodyCancel extends Response {
+    override get body(): ReadableStream<Uint8Array<ArrayBuffer>> | null {
+      return rejectingBody
+    }
+  }
+
+  const retryClient = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: (async () => {
+      callCount += 1
+
+      if (callCount === 1) {
+        return new ResponseWithRejectingBodyCancel('{"error":"server"}', {
+          status: 500,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+
+      return new Response('{"success":true}', {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as typeof fetch,
+    retry: {
+      maxRetries: 1,
+      retryDelay: 1,
+      retryStatusCodes: [500],
+    },
+  })
+
+  const response = await retryClient.get('/flaky-release')
+
+  expect(response.data).toEqual({ success: true })
+  expect(callCount).toBe(2)
+
+  await new Promise(resolve => setTimeout(resolve, 50))
+})

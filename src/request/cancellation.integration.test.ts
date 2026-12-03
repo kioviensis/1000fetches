@@ -184,3 +184,36 @@ it('still rejects with AbortError when the signal reason getter throws', async (
   const error = await expectRequestFailure(pending)
   expect(error).toBeInstanceOf(AbortError)
 })
+
+it('contains a failing body cancel when the fetch settles late after the caller aborted', async () => {
+  const explodingBody = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode('{"ok":true}'))
+    },
+    cancel: () => {
+      throw new Error('cleanup exploded')
+    },
+  })
+
+  const client = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: (async () => {
+      await delay(150)
+      return new Response(explodingBody, {
+        status: 200,
+        headers: jsonHeaders,
+      })
+    }) as typeof fetch,
+    timeout: 1_000,
+  })
+  const controller = new AbortController()
+
+  const pending = client.get('/users', { signal: controller.signal })
+  await delay(10)
+  controller.abort({ code: 'LEFT_THE_PAGE' })
+
+  const error = await expectRequestFailure(pending)
+  expect(error).toBeInstanceOf(AbortError)
+
+  await delay(300)
+})
