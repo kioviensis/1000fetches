@@ -24,6 +24,7 @@ describe('request abort helpers', () => {
     )
 
     const error = normalizeExecutionError(abortError, {
+      deadlineFired: true,
       finalSignal: deadlineController.signal,
       timeout: 25,
     })
@@ -32,11 +33,31 @@ describe('request abort helpers', () => {
     expect(error.cause).toBe(abortError)
   })
 
+  it('does not fabricate a deadline when the deadline never fired', () => {
+    const callerController = new AbortController()
+    callerController.abort(
+      new TimeoutError('caller-side deadline', undefined, { timeoutMs: 42 })
+    )
+
+    const error = normalizeExecutionError(
+      Object.assign(new Error('fetch aborted'), { name: 'AbortError' }),
+      {
+        deadlineFired: false,
+        finalSignal: callerController.signal,
+        timeout: 25,
+      }
+    )
+
+    expect(error).toBeInstanceOf(AbortError)
+    expect(error).not.toBeInstanceOf(TimeoutError)
+  })
+
   it('normalizes caller-aborted signals as AbortError', () => {
     const controller = new AbortController()
     controller.abort(new Error('caller stopped'))
 
     const error = normalizeExecutionError(new Error('fetch aborted'), {
+      deadlineFired: false,
       finalSignal: controller.signal,
       timeout: 25,
     })
@@ -47,6 +68,7 @@ describe('request abort helpers', () => {
 
   it('standardizes non-error execution failures', () => {
     const error = normalizeExecutionError('bad failure', {
+      deadlineFired: false,
       timeout: 25,
     })
 

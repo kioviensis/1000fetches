@@ -75,34 +75,32 @@ export async function processResponse<T = unknown>(
       data = decodeUnknownBytes(bytes)
     }
   } catch (error) {
+    if (!options.tolerateParseError && isSignalAborted(options.signal)) {
+      throw error
+    }
+
     parseError = new SerializationError(
       createErrorMessage('Failed to parse response body', error),
       error instanceof Error ? error : undefined,
       serializationContext
     )
 
+    if (!options.tolerateParseError) {
+      throw parseError
+    }
+
     if (isSignalAborted(options.signal)) {
-      if (!options.tolerateParseError) {
-        throw error
-      }
-
       data = ''
-    } else {
-      if (!options.tolerateParseError) {
-        throw parseError
-      }
-
-      if (fallbackText !== undefined) {
-        data = fallbackText
-      } else if (fallbackBody) {
-        try {
-          data = await fallbackBody.text()
-        } catch {
-          data = ''
-        }
-      } else {
+    } else if (fallbackText !== undefined) {
+      data = fallbackText
+    } else if (fallbackBody) {
+      try {
+        data = await fallbackBody.text()
+      } catch {
         data = ''
       }
+    } else {
+      data = ''
     }
   }
 

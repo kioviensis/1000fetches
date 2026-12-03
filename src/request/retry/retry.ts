@@ -82,15 +82,15 @@ export async function shouldRetry(
     return await retryConfig.shouldRetry(error, retryCount, retryContext)
   }
 
+  if (isHttpError(error)) {
+    return isDefaultRetryableStatus(error.status, context, retryConfig)
+  }
+
   if (
     !context.bodyReplayable ||
     !isRetryMethodAllowed(context.method, retryConfig)
   ) {
     return false
-  }
-
-  if (isHttpError(error)) {
-    return retryConfig.retryStatusCodes.includes(error.status)
   }
 
   if (
@@ -112,11 +112,7 @@ export function canRetryWithoutParsing(
     return false
   }
 
-  return (
-    context.bodyReplayable &&
-    isRetryMethodAllowed(context.method, retryConfig) &&
-    retryConfig.retryStatusCodes.includes(status)
-  )
+  return isDefaultRetryableStatus(status, context, retryConfig)
 }
 
 export function createUnparsedHttpError(
@@ -168,6 +164,18 @@ export async function notifyRetry(
   event: RetryEvent
 ): Promise<void> {
   await retryConfig?.onRetry?.(event)
+}
+
+function isDefaultRetryableStatus(
+  status: number,
+  context: Pick<RetryContext, 'bodyReplayable' | 'method'>,
+  retryConfig: RetryPolicy
+): boolean {
+  return (
+    context.bodyReplayable &&
+    isRetryMethodAllowed(context.method, retryConfig) &&
+    retryConfig.retryStatusCodes.includes(status)
+  )
 }
 
 function isRetryMethodAllowed(

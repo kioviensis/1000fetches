@@ -63,8 +63,10 @@ export async function executeHttpRequestWithRetry<TResponse>({
 
   const chainController = new AbortController()
   let chainTimeoutId: ReturnType<typeof setTimeout> | undefined
+  let deadlineFired = false
   if (timeout > 0) {
     chainTimeoutId = setTimeout(() => {
+      deadlineFired = true
       chainController.abort(
         new TimeoutError(`Request timeout after ${timeout}ms`, undefined, {
           method,
@@ -90,6 +92,20 @@ export async function executeHttpRequestWithRetry<TResponse>({
       chainTimeoutId = undefined
     }
     signal?.removeEventListener('abort', handleCallerAbort)
+  }
+
+  const awaitBackoff = async (backoffDelay: number): Promise<void> => {
+    try {
+      await sleep(backoffDelay, chainController.signal)
+    } catch (sleepError) {
+      throw normalizeExecutionError(sleepError, {
+        deadlineFired,
+        finalSignal: chainController.signal,
+        method,
+        timeout,
+        url,
+      })
+    }
   }
 
   try {
@@ -145,16 +161,7 @@ export async function executeHttpRequestWithRetry<TResponse>({
             releaseUnreadBody(response)
             cleanupSignal()
 
-            try {
-              await sleep(fastDelay, chainController.signal)
-            } catch (sleepError) {
-              throw normalizeExecutionError(sleepError, {
-                finalSignal,
-                method,
-                timeout,
-                url,
-              })
-            }
+            await awaitBackoff(fastDelay)
 
             continue
           }
@@ -176,7 +183,7 @@ export async function executeHttpRequestWithRetry<TResponse>({
           response: responseData,
           url,
           method,
-          signal,
+          signal: finalSignal,
         })
 
         if (!isExpectedStatus(transportStatus)) {
@@ -193,6 +200,7 @@ export async function executeHttpRequestWithRetry<TResponse>({
         return finalResponse
       } catch (error) {
         lastError = normalizeExecutionError(error, {
+          deadlineFired,
           finalSignal,
           method,
           timeout,
@@ -249,16 +257,7 @@ export async function executeHttpRequestWithRetry<TResponse>({
         }
 
         cleanupSignal()
-        try {
-          await sleep(delay, chainController.signal)
-        } catch (sleepError) {
-          throw normalizeExecutionError(sleepError, {
-            finalSignal,
-            method,
-            timeout,
-            url,
-          })
-        }
+        await awaitBackoff(delay)
       } finally {
         cleanupSignal()
       }

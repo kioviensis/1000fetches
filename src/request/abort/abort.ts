@@ -22,11 +22,13 @@ export function assertValidTimeout(timeout: unknown): void {
 export function normalizeExecutionError(
   error: unknown,
   {
+    deadlineFired,
     finalSignal,
     method,
     timeout,
     url,
   }: {
+    deadlineFired: boolean
     finalSignal?: AbortSignal
     method?: string
     timeout: number
@@ -34,7 +36,9 @@ export function normalizeExecutionError(
   }
 ): Error {
   const lastError = createStandardizedError(error, 'Request execution')
-  const deadlineError = readDeadlineError(finalSignal)
+  const deadlineError = deadlineFired
+    ? readDeadlineError(finalSignal)
+    : undefined
 
   if (deadlineError) {
     return lastError === deadlineError || isTimeoutError(lastError)
@@ -70,12 +74,12 @@ export function normalizeExecutionError(
 }
 
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
-  if (ms <= 0) {
-    return Promise.resolve()
-  }
-
   if (signal?.aborted) {
     return Promise.reject(createAbortError(signal.reason))
+  }
+
+  if (ms <= 0) {
+    return Promise.resolve()
   }
 
   return new Promise((resolve, reject) => {
