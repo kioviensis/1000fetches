@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { AbortError, TimeoutError } from '../../errors'
+import { createHttpClient } from '../../client'
+import { neverSettlingFetch } from '../../testing/stubs'
 import {
   createCombinedSignal,
   createPreAbortedRequestError,
@@ -148,5 +150,26 @@ describe('request abort helpers', () => {
       )
     ).toBe(true)
     expect(isAbortError(new Error('stop'))).toBe(false)
+  })
+
+  it('TimeoutError carries the request method, url and timeoutMs', async () => {
+    const client = createHttpClient({
+      fetch: neverSettlingFetch,
+      baseUrl: 'https://api.example.com',
+      timeout: 70,
+    })
+
+    const error = (await client
+      .get('/users')
+      .catch(cause => cause)) as TimeoutError & {
+      method?: string
+      url?: string
+      timeoutMs?: number
+    }
+
+    expect(error).toBeInstanceOf(TimeoutError)
+    expect(error.method).toBe('GET')
+    expect(error.url).toBe('https://api.example.com/users')
+    expect(error.timeoutMs).toBe(70)
   })
 })

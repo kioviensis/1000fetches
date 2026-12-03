@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { z } from 'zod'
+import * as errorsModule from './errors'
 import {
   AbortError,
   AsyncSchemaValidationError,
@@ -15,6 +16,171 @@ import {
   SerializationError,
   TimeoutError,
 } from './errors'
+
+const guards = errorsModule as unknown as Record<
+  string,
+  (error: unknown) => boolean
+>
+
+const responseFor = () =>
+  new Response('', { status: 404, statusText: 'Not Found' })
+
+const errorKinds: Array<{
+  className: string
+  guard: string
+  build: () => Error
+}> = [
+  {
+    className: 'HttpError',
+    guard: 'isHttpError',
+    build: () =>
+      new HttpError(
+        'Not found',
+        404,
+        'Not Found',
+        null,
+        responseFor(),
+        'https://api.example.com/users',
+        'GET'
+      ),
+  },
+  {
+    className: 'NetworkError',
+    guard: 'isNetworkError',
+    build: () => new NetworkError('Failed to connect'),
+  },
+  {
+    className: 'AbortError',
+    guard: 'isAbortError',
+    build: () => new AbortError('Request aborted'),
+  },
+  {
+    className: 'TimeoutError',
+    guard: 'isTimeoutError',
+    build: () => new TimeoutError('Request timed out'),
+  },
+  {
+    className: 'SerializationError',
+    guard: 'isSerializationError',
+    build: () => new SerializationError('Failed to serialize request body'),
+  },
+  {
+    className: 'SchemaValidationError',
+    guard: 'isSchemaValidationError',
+    build: () =>
+      new SchemaValidationError('Invalid data type', z.string(), 123),
+  },
+  {
+    className: 'ContractValidationError',
+    guard: 'isContractValidationError',
+    build: () =>
+      new ContractValidationError(
+        'Error response failed contract validation',
+        z.object({ code: z.string() }),
+        { message: 'Bad request' },
+        {
+          status: 400,
+          statusText: 'Bad Request',
+          raw: responseFor(),
+          url: 'https://api.example.com/transactions',
+          method: 'POST',
+        },
+        'error'
+      ),
+  },
+  {
+    className: 'InvalidContractError',
+    guard: 'isInvalidContractError',
+    build: () =>
+      new InvalidContractError(
+        'No success response contract found for status 202',
+        { success: {} },
+        202,
+        'success'
+      ),
+  },
+  {
+    className: 'PathParameterError',
+    guard: 'isPathParameterError',
+    build: () =>
+      new PathParameterError(
+        'Missing required path parameter: "id"',
+        '/users/:id',
+        ['id'],
+        ['userId']
+      ),
+  },
+  {
+    className: 'MiddlewareError',
+    guard: 'isMiddlewareError',
+    build: () =>
+      new MiddlewareError(
+        'Failed to process request',
+        'request',
+        'https://api.example.com/users',
+        'GET'
+      ),
+  },
+  {
+    className: 'InvalidSchemaError',
+    guard: 'isInvalidSchemaError',
+    build: () =>
+      new InvalidSchemaError('Schema must be a Zod schema', 'not a schema'),
+  },
+  {
+    className: 'AsyncSchemaValidationError',
+    guard: 'isAsyncSchemaValidationError',
+    build: () =>
+      new AsyncSchemaValidationError('Async validation failed', z.string()),
+  },
+  {
+    className: 'InvalidBaseUrlError',
+    guard: 'isInvalidBaseUrlError',
+    build: () =>
+      new InvalidBaseUrlError('URL must be absolute', 'relative/path'),
+  },
+  {
+    className: 'InvalidTimeoutError',
+    guard: 'isInvalidTimeoutError',
+    build: () => new errorsModule.InvalidTimeoutError(-1),
+  },
+]
+
+it('guards accept every exported error kind', () => {
+  for (const { className, guard, build } of errorKinds) {
+    const error = build()
+
+    expect(guards[guard](error), `${guard} accepts ${className}`).toBe(true)
+  }
+})
+
+it('guards reject lookalikes without the brand', () => {
+  for (const { className, guard } of errorKinds) {
+    const lookalike = Object.assign(new Error('x'), { name: className })
+
+    expect(
+      guards[guard](lookalike),
+      `${guard} rejects a ${className} lookalike`
+    ).toBe(false)
+  }
+})
+
+it('guards detect errors by brand, not class identity', () => {
+  const realHttpError = new HttpError(
+    'Not found',
+    404,
+    'Not Found',
+    null,
+    responseFor(),
+    'https://api.example.com/users',
+    'GET'
+  )
+
+  Reflect.setPrototypeOf(realHttpError, Error.prototype)
+
+  expect(realHttpError instanceof HttpError).toBe(false)
+  expect(guards.isHttpError(realHttpError)).toBe(true)
+})
 
 it('HttpError creates error with clean message and request details', () => {
   const mockResponse = new Response('{"error": "Not found"}', {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { NetworkError } from '../../errors'
+import { createHttpClient } from '../../client'
 import { createHttpError, fetchWithNetworkError } from '.'
 
 describe('request error helpers', () => {
@@ -55,5 +56,26 @@ describe('request error helpers', () => {
     expect(error.status).toBe(500)
     expect(error.response).toBe(raw)
     expect(error.cause).toBe(cause)
+  })
+
+  it('NetworkError carries the request method and url', async () => {
+    const fetchStub = (async () => {
+      throw new TypeError('network down')
+    }) as typeof fetch
+    const client = createHttpClient({
+      fetch: fetchStub,
+      baseUrl: 'https://api.example.com',
+    })
+
+    const error = (await client
+      .get('/users')
+      .catch(cause => cause)) as NetworkError & {
+      method?: string
+      url?: string
+    }
+
+    expect(error).toBeInstanceOf(NetworkError)
+    expect(error.method).toBe('GET')
+    expect(error.url).toBe('https://api.example.com/users')
   })
 })
