@@ -337,7 +337,6 @@ describe('Custom Fetch Implementation', () => {
         method: 'POST',
         headers: expect.any(Headers),
         signal: expect.any(AbortSignal),
-        duplex: 'half',
       })
     )
 

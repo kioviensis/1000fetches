@@ -1,4 +1,5 @@
 import { SerializationError } from '../../errors'
+import { createErrorMessage } from '../../errors/handling'
 import type { FetchOptions, RequestParamsType } from '../../types'
 
 export function mergeFetchOptions(
@@ -72,21 +73,40 @@ export function serializeRequestBody(body: unknown): {
     return { body: new Uint8Array(bytes).buffer }
   }
 
+  const bodyTag = Object.prototype.toString.call(body)
+
+  if (bodyTag === '[object SharedArrayBuffer]') {
+    throw new SerializationError(
+      'SharedArrayBuffer is not serializable as a request body'
+    )
+  }
+
+  if (typeof body === 'string') {
+    return { body }
+  }
+
   if (
-    typeof body === 'string' ||
-    body instanceof FormData ||
-    body instanceof URLSearchParams ||
-    body instanceof ArrayBuffer ||
-    body instanceof Blob ||
-    body instanceof ReadableStream
+    bodyTag === '[object FormData]' ||
+    bodyTag === '[object URLSearchParams]' ||
+    bodyTag === '[object ArrayBuffer]' ||
+    bodyTag === '[object Blob]' ||
+    bodyTag === '[object File]' ||
+    bodyTag === '[object ReadableStream]'
   ) {
-    return { body: body }
+    return { body: body as BodyInit }
   }
 
   if (isObjectLike(body)) {
-    return {
-      body: JSON.stringify(body),
-      contentType: 'application/json',
+    try {
+      return {
+        body: JSON.stringify(body),
+        contentType: 'application/json',
+      }
+    } catch (error) {
+      throw new SerializationError(
+        createErrorMessage('Failed to serialize request body', error),
+        error instanceof Error ? error : undefined
+      )
     }
   }
 
@@ -94,7 +114,9 @@ export function serializeRequestBody(body: unknown): {
     return { body: '' }
   }
 
-  return { body: String(body) }
+  throw new SerializationError(
+    `Request body of type ${bodyTag} is not serializable`
+  )
 }
 
 export function isReplayableBody(body: BodyInit | null | undefined): boolean {

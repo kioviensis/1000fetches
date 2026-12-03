@@ -257,11 +257,30 @@ export class MiddlewareError extends Error implements HttpClientError {
 
 export class SerializationError extends Error implements HttpClientError {
   public readonly name = 'SerializationError'
+  public readonly status?: number
+  public readonly method?: string
+  public readonly url?: string
+  public readonly responseType?: string
   public override readonly cause?: Error
 
-  constructor(message: string, cause?: Error) {
+  constructor(
+    message: string,
+    cause?: Error,
+    context?: {
+      status?: number
+      method?: string
+      url?: string
+      responseType?: string
+    }
+  ) {
     super(message, { cause })
     this.cause = cause
+    if (context) {
+      this.status = context.status
+      this.method = context.method
+      this.url = context.url
+      this.responseType = context.responseType
+    }
   }
 }
 

@@ -142,6 +142,8 @@ export interface ResponseType<T = unknown> {
   status: number
   statusText: string
   headers: HttpHeaders
+  /** Raw headers preserving repeated values such as multiple set-cookie entries */
+  rawHeaders?: Headers
   method: HttpMethod
   url: string
   raw: Response

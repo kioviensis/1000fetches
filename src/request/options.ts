@@ -1,3 +1,4 @@
+import { SerializationError } from '../errors/errors'
 import type {
   ExtendedRequestInit,
   FetchOptions,
@@ -104,22 +105,31 @@ export function createRequestInit<TBody>({
     headers: context.headers,
   }
 
-  if (
-    context.body === undefined ||
-    context.method === 'GET' ||
-    context.method === 'HEAD'
-  ) {
+  const method = context.method.toUpperCase()
+
+  if (method === 'GET' || method === 'HEAD') {
+    if (context.body !== undefined && context.body !== null) {
+      throw new SerializationError(
+        `Request body is not allowed with ${method} requests`
+      )
+    }
+
     return requestInit
   }
 
-  const serializedBody = serializeHttpRequestBody(context.body, serializeBody)
+  const serializedBody = serializeHttpRequestBody(
+    context.body as TBody,
+    serializeBody
+  )
   requestInit.body = serializedBody.body
 
   if (serializedBody.contentType && !context.headers.has('content-type')) {
     context.headers.set('content-type', serializedBody.contentType)
   }
 
-  requestInit.duplex = 'half'
+  if (requestInit.body instanceof ReadableStream) {
+    requestInit.duplex = 'half'
+  }
 
   return requestInit
 }

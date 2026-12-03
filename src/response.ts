@@ -18,6 +18,13 @@ export async function processResponse<T = unknown>(
   }
 ): Promise<ParsedResponse<T>> {
   const headers = Object.fromEntries(response.headers.entries())
+  const rawHeaders = new Headers(response.headers)
+  const serializationContext = {
+    status: response.status,
+    method: options.method,
+    url: options.url,
+    responseType: undefined as string | undefined,
+  }
 
   let data: unknown
   let parseError: SerializationError | undefined
@@ -28,6 +35,7 @@ export async function processResponse<T = unknown>(
       status: response.status,
       statusText: response.statusText,
       headers,
+      rawHeaders,
       method: options.method,
       url: options.url,
       raw: response,
@@ -36,6 +44,7 @@ export async function processResponse<T = unknown>(
 
   const responseBody = response.clone()
   const finalType = options.responseType ?? detectResponseType(response)
+  serializationContext.responseType = finalType
   let fallbackText: string | undefined
   const fallbackBody =
     options.tolerateParseError === true &&
@@ -48,7 +57,7 @@ export async function processResponse<T = unknown>(
   try {
     if (finalType === 'json') {
       fallbackText = await raceAbortSignal(responseBody.text(), options.signal)
-      data = JSON.parse(fallbackText)
+      data = fallbackText === '' ? undefined : JSON.parse(fallbackText)
     } else if (finalType === 'text') {
       data = await raceAbortSignal(responseBody.text(), options.signal)
     } else if (finalType === 'blob') {
@@ -58,8 +67,11 @@ export async function processResponse<T = unknown>(
     } else if (finalType === 'formData') {
       data = await raceAbortSignal(responseBody.formData(), options.signal)
     } else {
-      fallbackText = await raceAbortSignal(responseBody.text(), options.signal)
-      data = parseJsonOrText(fallbackText)
+      const bytes = await raceAbortSignal(
+        responseBody.arrayBuffer(),
+        options.signal
+      )
+      data = decodeUnknownBytes(bytes)
     }
   } catch (error) {
     if (isSignalAborted(options.signal)) {
@@ -69,13 +81,15 @@ export async function processResponse<T = unknown>(
 
       parseError = new SerializationError(
         createErrorMessage('Failed to parse response body', error),
-        error instanceof Error ? error : undefined
+        error instanceof Error ? error : undefined,
+        serializationContext
       )
       data = ''
     } else {
       parseError = new SerializationError(
         createErrorMessage('Failed to parse response body', error),
-        error instanceof Error ? error : undefined
+        error instanceof Error ? error : undefined,
+        serializationContext
       )
 
       if (!options.tolerateParseError) {
@@ -101,6 +115,7 @@ export async function processResponse<T = unknown>(
     status: response.status,
     statusText: response.statusText,
     headers,
+    rawHeaders,
     method: options.method,
     url: options.url,
     raw: response,
@@ -142,11 +157,17 @@ function detectResponseType(
   return undefined
 }
 
-function parseJsonOrText(text: string): unknown {
+const JSON_RECOVERY_MAX_BYTES = 1_048_576
+
+function decodeUnknownBytes(bytes: ArrayBuffer): unknown {
+  if (bytes.byteLength === 0 || bytes.byteLength > JSON_RECOVERY_MAX_BYTES) {
+    return bytes
+  }
+
   try {
-    return JSON.parse(text)
+    return JSON.parse(new TextDecoder().decode(bytes))
   } catch {
-    return text
+    return bytes
   }
 }
 
