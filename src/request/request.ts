@@ -1,4 +1,4 @@
-import { processResponse } from '../response'
+import { createHttpError, processResponse } from '../response'
 import { releaseUnreadBody } from './body'
 import { shouldLoadRetryPolicy } from './retry/gate'
 import { TimeoutError } from '../errors'
@@ -12,7 +12,7 @@ import {
   readSignalReason,
   sleep,
 } from './abort'
-import { createHttpError, fetchWithNetworkError } from './fetchErrors'
+import { fetchWithNetworkError } from './fetchErrors'
 import { applyResponseMiddleware, type ResponseMiddleware } from './middleware'
 import type {
   CustomFetch,

@@ -1,4 +1,4 @@
-import { SerializationError } from './errors'
+import { HttpError, SerializationError } from './errors'
 import type { HttpMethod, ResponseType } from './types'
 import { createErrorMessage } from './errors/handling'
 import { isSignalAborted, raceAbortSignal } from './request/abort'
@@ -75,24 +75,19 @@ export async function processResponse<T = unknown>(
       data = decodeUnknownBytes(bytes)
     }
   } catch (error) {
+    parseError = new SerializationError(
+      createErrorMessage('Failed to parse response body', error),
+      error instanceof Error ? error : undefined,
+      serializationContext
+    )
+
     if (isSignalAborted(options.signal)) {
       if (!options.tolerateParseError) {
         throw error
       }
 
-      parseError = new SerializationError(
-        createErrorMessage('Failed to parse response body', error),
-        error instanceof Error ? error : undefined,
-        serializationContext
-      )
       data = ''
     } else {
-      parseError = new SerializationError(
-        createErrorMessage('Failed to parse response body', error),
-        error instanceof Error ? error : undefined,
-        serializationContext
-      )
-
       if (!options.tolerateParseError) {
         throw parseError
       }
@@ -185,5 +180,21 @@ function isJsonMimeType(mimeType: string): boolean {
   return (
     mimeType === 'application/json' ||
     (mimeType.startsWith('application/') && mimeType.endsWith('+json'))
+  )
+}
+
+export function createHttpError(
+  response: ResponseType<unknown>,
+  cause?: Error
+): HttpError {
+  return new HttpError(
+    `HTTP ${response.status} ${response.statusText}`,
+    response.status,
+    response.statusText,
+    response.data,
+    response.raw,
+    response.url,
+    response.method,
+    cause
   )
 }

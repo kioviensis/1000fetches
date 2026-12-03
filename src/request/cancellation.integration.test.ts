@@ -69,18 +69,21 @@ it('cancels the late response body when the fetch settles after the caller abort
   })
   const controller = new AbortController()
 
-  const pending = client.get('/users', { signal: controller.signal })
-  await delay(10)
-  controller.abort({ code: 'LEFT_THE_PAGE' })
+  try {
+    const pending = client.get('/users', { signal: controller.signal })
+    await delay(10)
+    controller.abort({ code: 'LEFT_THE_PAGE' })
 
-  const error = await expectRequestFailure(pending)
-  expect(error).toBeInstanceOf(AbortError)
-  expect((error as AbortError).reason).toEqual({
-    code: 'LEFT_THE_PAGE',
-  })
+    const error = await expectRequestFailure(pending)
+    expect(error).toBeInstanceOf(AbortError)
+    expect((error as AbortError).reason).toEqual({
+      code: 'LEFT_THE_PAGE',
+    })
 
-  await vi.waitFor(() => expect(cancelSpy).toHaveBeenCalled())
-  cancelSpy.mockRestore()
+    await vi.waitFor(() => expect(cancelSpy).toHaveBeenCalled())
+  } finally {
+    cancelSpy.mockRestore()
+  }
 })
 
 it('keeps the caller custom object as the AbortError reason when the caller aborts mid-flight', async () => {

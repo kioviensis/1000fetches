@@ -1,5 +1,5 @@
-import { HttpError, NetworkError, isNetworkError } from '../../errors'
-import type { CustomFetch, ResponseType } from '../../types'
+import { NetworkError, isNetworkError } from '../../errors'
+import type { CustomFetch } from '../../types'
 import { createStandardizedError } from '../../errors/handling'
 import { isAbortErrorByName } from '../abort'
 
@@ -28,20 +28,4 @@ export async function fetchWithNetworkError(
       url,
     })
   }
-}
-
-export function createHttpError(
-  response: ResponseType<unknown>,
-  cause?: Error
-): HttpError {
-  return new HttpError(
-    `HTTP ${response.status} ${response.statusText}`,
-    response.status,
-    response.statusText,
-    response.data,
-    response.raw,
-    response.url,
-    response.method,
-    cause
-  )
 }

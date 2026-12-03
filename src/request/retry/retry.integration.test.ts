@@ -1,6 +1,6 @@
 import { expectTypeOf } from 'expect-type'
 import { HttpResponse, http } from 'msw'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
 import { createHttpClient } from '../../client'
@@ -252,66 +252,69 @@ it('honors Retry-After, jitter, and onRetry metadata', async () => {
   let callCount = 0
   const onRetry = vi.fn()
   const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0)
-  const retryClient = createHttpClient({
-    baseUrl: 'https://api.example.com',
-    fetch: (async () => {
-      callCount += 1
 
-      if (callCount === 1) {
-        return new Response('{"error":"busy"}', {
-          status: 503,
-          headers: {
-            'content-type': 'application/json',
-            'retry-after': '0',
-          },
-        })
-      }
+  try {
+    const retryClient = createHttpClient({
+      baseUrl: 'https://api.example.com',
+      fetch: (async () => {
+        callCount += 1
 
-      if (callCount === 2) {
-        return new Response('{"error":"again"}', {
-          status: 503,
+        if (callCount === 1) {
+          return new Response('{"error":"busy"}', {
+            status: 503,
+            headers: {
+              'content-type': 'application/json',
+              'retry-after': '0',
+            },
+          })
+        }
+
+        if (callCount === 2) {
+          return new Response('{"error":"again"}', {
+            status: 503,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+
+        return new Response('{"success":true}', {
+          status: 200,
           headers: { 'content-type': 'application/json' },
         })
-      }
+      }) as typeof fetch,
+      retry: {
+        maxRetries: 2,
+        retryDelay: 10,
+        retryStatusCodes: [503],
+        jitter: 'full',
+        onRetry,
+      },
+    })
 
-      return new Response('{"success":true}', {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
+    const response = await retryClient.get('/retry-after')
+
+    expect(response.data).toEqual({ success: true })
+    expect(onRetry).toHaveBeenCalledTimes(2)
+    expect(onRetry).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        delay: 0,
+        method: 'GET',
+        nextAttempt: 1,
+        retryCount: 0,
+        url: 'https://api.example.com/retry-after',
       })
-    }) as typeof fetch,
-    retry: {
-      maxRetries: 2,
-      retryDelay: 10,
-      retryStatusCodes: [503],
-      jitter: 'full',
-      onRetry,
-    },
-  })
-
-  const response = await retryClient.get('/retry-after')
-
-  expect(response.data).toEqual({ success: true })
-  expect(onRetry).toHaveBeenCalledTimes(2)
-  expect(onRetry).toHaveBeenNthCalledWith(
-    1,
-    expect.objectContaining({
-      delay: 0,
-      method: 'GET',
-      nextAttempt: 1,
-      retryCount: 0,
-      url: 'https://api.example.com/retry-after',
-    })
-  )
-  expect(onRetry).toHaveBeenNthCalledWith(
-    2,
-    expect.objectContaining({
-      delay: 0,
-      nextAttempt: 2,
-      retryCount: 1,
-    })
-  )
-
-  randomSpy.mockRestore()
+    )
+    expect(onRetry).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        delay: 0,
+        nextAttempt: 2,
+        retryCount: 1,
+      })
+    )
+  } finally {
+    randomSpy.mockRestore()
+  }
 })
 
 it('uses exponential backoff with increasing delays', async () => {
@@ -940,4 +943,8 @@ describe('pre-parse retry decisions', () => {
     expect(error).toBeInstanceOf(HttpError)
     expect(seenData).toEqual([{ error: 'server' }])
   })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })

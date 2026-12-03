@@ -31,22 +31,6 @@ export const abortSettledFetch =
     })
   }
 
-export class ReasonlessAbortController {
-  public readonly signal: AbortSignal
-  private readonly controller = new AbortController()
-
-  constructor() {
-    this.signal = this.controller.signal
-  }
-
-  public abort(): void {
-    this.controller.abort()
-    Object.defineProperty(this.signal, 'reason', {
-      get: () => undefined,
-    })
-  }
-}
-
 export function signalWithThrowingReasonGetter(): {
   signal: AbortSignal
   abort: () => void

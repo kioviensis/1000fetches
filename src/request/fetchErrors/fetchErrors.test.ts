@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import { NetworkError } from '../../errors'
 import { createHttpClient } from '../../client'
-import { createHttpError, fetchWithNetworkError } from '.'
+import { fetchWithNetworkError } from '.'
+import { createHttpError } from '../../response'
 
 describe('request error helpers', () => {
   it('wraps non-error fetch failures as NetworkError', async () => {
