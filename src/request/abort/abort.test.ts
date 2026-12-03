@@ -161,11 +161,7 @@ describe('request abort helpers', () => {
 
     const error = (await client
       .get('/users')
-      .catch(cause => cause)) as TimeoutError & {
-      method?: string
-      url?: string
-      timeoutMs?: number
-    }
+      .catch(cause => cause)) as TimeoutError
 
     expect(error).toBeInstanceOf(TimeoutError)
     expect(error.method).toBe('GET')

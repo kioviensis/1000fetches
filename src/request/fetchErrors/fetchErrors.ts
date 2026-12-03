@@ -23,7 +23,10 @@ export async function fetchWithNetworkError(
       throw standardizedError
     }
 
-    throw new NetworkError(standardizedError.message, standardizedError)
+    throw new NetworkError(standardizedError.message, standardizedError, {
+      method: requestInit.method,
+      url,
+    })
   }
 }
 

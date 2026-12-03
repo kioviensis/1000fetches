@@ -14,6 +14,20 @@ import {
   SchemaValidationError,
   SerializationError,
   TimeoutError,
+  isAbortError,
+  isAsyncSchemaValidationError,
+  isContractValidationError,
+  isHttpError,
+  isInvalidBaseUrlError,
+  isInvalidContractError,
+  isInvalidSchemaError,
+  isInvalidTimeoutError,
+  isMiddlewareError,
+  isNetworkError,
+  isPathParameterError,
+  isSchemaValidationError,
+  isSerializationError,
+  isTimeoutError,
 } from './index'
 import type {
   ContractableResponse,
@@ -68,6 +82,21 @@ it('exports the documented public runtime API from the root entry', () => {
   expect(SchemaValidationError).toBeTypeOf('function')
   expect(SerializationError).toBeTypeOf('function')
   expect(TimeoutError).toBeTypeOf('function')
+
+  expect(isHttpError).toBeTypeOf('function')
+  expect(isNetworkError).toBeTypeOf('function')
+  expect(isAbortError).toBeTypeOf('function')
+  expect(isTimeoutError).toBeTypeOf('function')
+  expect(isSerializationError).toBeTypeOf('function')
+  expect(isSchemaValidationError).toBeTypeOf('function')
+  expect(isContractValidationError).toBeTypeOf('function')
+  expect(isInvalidContractError).toBeTypeOf('function')
+  expect(isPathParameterError).toBeTypeOf('function')
+  expect(isMiddlewareError).toBeTypeOf('function')
+  expect(isInvalidSchemaError).toBeTypeOf('function')
+  expect(isAsyncSchemaValidationError).toBeTypeOf('function')
+  expect(isInvalidBaseUrlError).toBeTypeOf('function')
+  expect(isInvalidTimeoutError).toBeTypeOf('function')
 })
 
 it('exports the documented public type surface from the root entry', () => {

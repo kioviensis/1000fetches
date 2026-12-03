@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest'
 import { z } from 'zod'
-import * as errorsModule from './errors'
 import {
   AbortError,
   AsyncSchemaValidationError,
@@ -9,30 +8,40 @@ import {
   InvalidBaseUrlError,
   InvalidContractError,
   InvalidSchemaError,
+  InvalidTimeoutError,
   MiddlewareError,
   NetworkError,
   PathParameterError,
   SchemaValidationError,
   SerializationError,
   TimeoutError,
+  isAbortError,
+  isAsyncSchemaValidationError,
+  isContractValidationError,
+  isHttpError,
+  isInvalidBaseUrlError,
+  isInvalidContractError,
+  isInvalidSchemaError,
+  isInvalidTimeoutError,
+  isMiddlewareError,
+  isNetworkError,
+  isPathParameterError,
+  isSchemaValidationError,
+  isSerializationError,
+  isTimeoutError,
 } from './errors'
-
-const guards = errorsModule as unknown as Record<
-  string,
-  (error: unknown) => boolean
->
 
 const responseFor = () =>
   new Response('', { status: 404, statusText: 'Not Found' })
 
 const errorKinds: Array<{
   className: string
-  guard: string
+  guard: (error: unknown) => boolean
   build: () => Error
 }> = [
   {
     className: 'HttpError',
-    guard: 'isHttpError',
+    guard: isHttpError,
     build: () =>
       new HttpError(
         'Not found',
@@ -46,33 +55,33 @@ const errorKinds: Array<{
   },
   {
     className: 'NetworkError',
-    guard: 'isNetworkError',
+    guard: isNetworkError,
     build: () => new NetworkError('Failed to connect'),
   },
   {
     className: 'AbortError',
-    guard: 'isAbortError',
+    guard: isAbortError,
     build: () => new AbortError('Request aborted'),
   },
   {
     className: 'TimeoutError',
-    guard: 'isTimeoutError',
+    guard: isTimeoutError,
     build: () => new TimeoutError('Request timed out'),
   },
   {
     className: 'SerializationError',
-    guard: 'isSerializationError',
+    guard: isSerializationError,
     build: () => new SerializationError('Failed to serialize request body'),
   },
   {
     className: 'SchemaValidationError',
-    guard: 'isSchemaValidationError',
+    guard: isSchemaValidationError,
     build: () =>
       new SchemaValidationError('Invalid data type', z.string(), 123),
   },
   {
     className: 'ContractValidationError',
-    guard: 'isContractValidationError',
+    guard: isContractValidationError,
     build: () =>
       new ContractValidationError(
         'Error response failed contract validation',
@@ -90,7 +99,7 @@ const errorKinds: Array<{
   },
   {
     className: 'InvalidContractError',
-    guard: 'isInvalidContractError',
+    guard: isInvalidContractError,
     build: () =>
       new InvalidContractError(
         'No success response contract found for status 202',
@@ -101,7 +110,7 @@ const errorKinds: Array<{
   },
   {
     className: 'PathParameterError',
-    guard: 'isPathParameterError',
+    guard: isPathParameterError,
     build: () =>
       new PathParameterError(
         'Missing required path parameter: "id"',
@@ -112,7 +121,7 @@ const errorKinds: Array<{
   },
   {
     className: 'MiddlewareError',
-    guard: 'isMiddlewareError',
+    guard: isMiddlewareError,
     build: () =>
       new MiddlewareError(
         'Failed to process request',
@@ -123,26 +132,26 @@ const errorKinds: Array<{
   },
   {
     className: 'InvalidSchemaError',
-    guard: 'isInvalidSchemaError',
+    guard: isInvalidSchemaError,
     build: () =>
       new InvalidSchemaError('Schema must be a Zod schema', 'not a schema'),
   },
   {
     className: 'AsyncSchemaValidationError',
-    guard: 'isAsyncSchemaValidationError',
+    guard: isAsyncSchemaValidationError,
     build: () =>
       new AsyncSchemaValidationError('Async validation failed', z.string()),
   },
   {
     className: 'InvalidBaseUrlError',
-    guard: 'isInvalidBaseUrlError',
+    guard: isInvalidBaseUrlError,
     build: () =>
       new InvalidBaseUrlError('URL must be absolute', 'relative/path'),
   },
   {
     className: 'InvalidTimeoutError',
-    guard: 'isInvalidTimeoutError',
-    build: () => new errorsModule.InvalidTimeoutError(-1),
+    guard: isInvalidTimeoutError,
+    build: () => new InvalidTimeoutError(-1),
   },
 ]
 
@@ -150,7 +159,7 @@ it('guards accept every exported error kind', () => {
   for (const { className, guard, build } of errorKinds) {
     const error = build()
 
-    expect(guards[guard](error), `${guard} accepts ${className}`).toBe(true)
+    expect(guard(error), `${guard.name} accepts ${className}`).toBe(true)
   }
 })
 
@@ -159,8 +168,8 @@ it('guards reject lookalikes without the brand', () => {
     const lookalike = Object.assign(new Error('x'), { name: className })
 
     expect(
-      guards[guard](lookalike),
-      `${guard} rejects a ${className} lookalike`
+      guard(lookalike),
+      `${guard.name} rejects a ${className} lookalike`
     ).toBe(false)
   }
 })
@@ -179,7 +188,7 @@ it('guards detect errors by brand, not class identity', () => {
   Reflect.setPrototypeOf(realHttpError, Error.prototype)
 
   expect(realHttpError instanceof HttpError).toBe(false)
-  expect(guards.isHttpError(realHttpError)).toBe(true)
+  expect(isHttpError(realHttpError)).toBe(true)
 })
 
 it('HttpError creates error with clean message and request details', () => {

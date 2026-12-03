@@ -154,7 +154,9 @@ export async function executeHttpRequestWithRetry<TResponse>({
       lastError = normalizeExecutionError(error, {
         didTimeout,
         finalSignal,
+        method,
         timeout,
+        url,
       })
 
       if (

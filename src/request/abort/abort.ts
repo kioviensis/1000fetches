@@ -27,17 +27,22 @@ export function normalizeExecutionError(
   {
     didTimeout,
     finalSignal,
+    method,
     timeout,
+    url,
   }: {
     didTimeout: boolean
     finalSignal?: AbortSignal
+    method?: string
     timeout: number
+    url?: string
   }
 ): Error {
   if (didTimeout) {
     return new TimeoutError(
       `Request timeout after ${timeout}ms`,
-      createStandardizedError(error, 'Request execution')
+      createStandardizedError(error, 'Request execution'),
+      { method, timeoutMs: timeout, url }
     )
   }
 

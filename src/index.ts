@@ -16,6 +16,20 @@ export {
   SchemaValidationError,
   SerializationError,
   TimeoutError,
+  isAbortError,
+  isAsyncSchemaValidationError,
+  isContractValidationError,
+  isHttpError,
+  isInvalidBaseUrlError,
+  isInvalidContractError,
+  isInvalidSchemaError,
+  isInvalidTimeoutError,
+  isMiddlewareError,
+  isNetworkError,
+  isPathParameterError,
+  isSchemaValidationError,
+  isSerializationError,
+  isTimeoutError,
 } from './errors'
 
 export type {

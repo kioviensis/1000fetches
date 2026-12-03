@@ -1,3 +1,4 @@
+import { isHttpError, isNetworkError } from '../../errors'
 import type {
   HttpMethod,
   RetryContext,
@@ -18,24 +19,6 @@ type RetryPolicy = {
   respectRetryAfter: boolean
   shouldRetry?: RetryOptions['shouldRetry']
   onRetry?: RetryOptions['onRetry']
-}
-
-type HeaderReader = {
-  get(name: string): string | null
-}
-
-type HttpErrorLike = Error & {
-  status: number
-  response: {
-    headers: HeaderReader
-  }
-}
-
-type HttpErrorCandidate = Error & {
-  status?: unknown
-  response?: {
-    headers?: unknown
-  }
 }
 
 const DEFAULT_RETRY_POLICY: Omit<RetryPolicy, 'shouldRetry' | 'onRetry'> = {
@@ -225,29 +208,5 @@ function isInvalidUrlError(error: Error): boolean {
   return (
     error.message.includes('Invalid URL') ||
     error.message.includes('Failed to parse URL')
-  )
-}
-
-function isHttpError(error: Error): error is HttpErrorLike {
-  const candidate = error as HttpErrorCandidate
-
-  return (
-    error.name === 'HttpError' &&
-    typeof candidate.status === 'number' &&
-    isHeaderReader(candidate.response?.headers)
-  )
-}
-
-function isNetworkError(error: Error): boolean {
-  return error.name === 'NetworkError'
-}
-
-function isHeaderReader(value: unknown): value is HeaderReader {
-  const candidate = value as { get?: unknown }
-
-  return (
-    candidate !== null &&
-    typeof candidate === 'object' &&
-    typeof candidate.get === 'function'
   )
 }

@@ -69,10 +69,7 @@ describe('request error helpers', () => {
 
     const error = (await client
       .get('/users')
-      .catch(cause => cause)) as NetworkError & {
-      method?: string
-      url?: string
-    }
+      .catch(cause => cause)) as NetworkError
 
     expect(error).toBeInstanceOf(NetworkError)
     expect(error.method).toBe('GET')

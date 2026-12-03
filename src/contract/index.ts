@@ -3,7 +3,7 @@ import {
   HttpError,
   InvalidContractError,
   InvalidSchemaError,
-  SchemaValidationError,
+  isSchemaValidationError,
 } from '../errors'
 import type { SchemaValidator } from '../schema'
 import { isSuccessfulStatus, successStatusValidator } from '../status'
@@ -267,7 +267,7 @@ async function validateResponseContract<S extends Schema>(
       response,
       branch,
       error instanceof Error ? error : undefined,
-      error instanceof SchemaValidationError ? error.issues : undefined
+      isSchemaValidationError(error) ? error.issues : undefined
     )
   }
 }

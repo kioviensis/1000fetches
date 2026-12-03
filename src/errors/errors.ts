@@ -7,6 +7,8 @@ interface HttpClientError {
   stack?: string
 }
 
+const errorBrand: unique symbol = Symbol.for('1000fetches.error')
+
 function formatErrorData(data: unknown): string {
   if (data === null || data === undefined || data === '') {
     return 'No response data'
@@ -37,6 +39,7 @@ export class HttpError<TErrorData = unknown>
   public readonly url: string
   public readonly method: string
   public override readonly cause?: Error
+  public readonly [errorBrand] = 'HttpError'
 
   constructor(
     message: string,
@@ -74,11 +77,28 @@ Data: ${formatErrorData(data)}`
 
 export class NetworkError extends Error implements HttpClientError {
   public readonly name = 'NetworkError'
+  public readonly [errorBrand] = 'NetworkError'
   public override readonly cause?: Error
+  public readonly method?: string
+  public readonly url?: string
+  public readonly timeoutMs?: number
 
-  constructor(message: string, cause?: Error) {
+  constructor(
+    message: string,
+    cause?: Error,
+    context?: { method?: string; url?: string; timeoutMs?: number }
+  ) {
     super(message, { cause })
     this.cause = cause
+    if (context?.method !== undefined) {
+      this.method = context.method
+    }
+    if (context?.url !== undefined) {
+      this.url = context.url
+    }
+    if (context?.timeoutMs !== undefined) {
+      this.timeoutMs = context.timeoutMs
+    }
   }
 }
 
@@ -88,6 +108,7 @@ export class SchemaValidationError extends Error implements HttpClientError {
   public readonly data: unknown
   public readonly issues?: ReadonlyArray<StandardSchemaV1.Issue>
   public override readonly cause?: Error
+  public readonly [errorBrand]: string = 'SchemaValidationError'
 
   constructor(
     message: string,
@@ -106,6 +127,7 @@ export class SchemaValidationError extends Error implements HttpClientError {
 
 export class ContractValidationError extends SchemaValidationError {
   public override readonly name = 'ContractValidationError'
+  public override readonly [errorBrand] = 'ContractValidationError'
   public readonly branch: 'success' | 'error'
   public readonly status: number
   public readonly statusText: string
@@ -152,6 +174,7 @@ export class InvalidContractError extends Error implements HttpClientError {
   public readonly status?: number
   public readonly branch?: 'success' | 'error'
   public override readonly cause?: Error
+  public readonly [errorBrand] = 'InvalidContractError'
 
   constructor(
     message: string,
@@ -170,11 +193,28 @@ export class InvalidContractError extends Error implements HttpClientError {
 
 export class TimeoutError extends Error implements HttpClientError {
   public readonly name = 'TimeoutError'
+  public readonly [errorBrand] = 'TimeoutError'
   public override readonly cause?: Error
+  public readonly method?: string
+  public readonly url?: string
+  public readonly timeoutMs?: number
 
-  constructor(message: string, cause?: Error) {
+  constructor(
+    message: string,
+    cause?: Error,
+    context?: { method?: string; url?: string; timeoutMs?: number }
+  ) {
     super(message, { cause })
     this.cause = cause
+    if (context?.method !== undefined) {
+      this.method = context.method
+    }
+    if (context?.url !== undefined) {
+      this.url = context.url
+    }
+    if (context?.timeoutMs !== undefined) {
+      this.timeoutMs = context.timeoutMs
+    }
   }
 }
 
@@ -188,6 +228,7 @@ export class AbortError extends Error implements HttpClientError {
   public readonly name = 'AbortError'
   public readonly reason?: unknown
   public override readonly cause?: Error
+  public readonly [errorBrand] = 'AbortError'
 
   constructor(
     message = 'The operation was aborted',
@@ -208,6 +249,7 @@ export class PathParameterError extends Error implements HttpClientError {
   public readonly requiredParams: string[]
   public readonly providedParams: string[]
   public override readonly cause?: Error
+  public readonly [errorBrand] = 'PathParameterError'
 
   constructor(
     message: string,
@@ -236,6 +278,7 @@ export class MiddlewareError extends Error implements HttpClientError {
   public readonly url?: string
   public readonly method?: string
   public override readonly cause?: Error
+  public readonly [errorBrand] = 'MiddlewareError'
 
   constructor(
     message: string,
@@ -262,6 +305,7 @@ export class SerializationError extends Error implements HttpClientError {
   public readonly url?: string
   public readonly responseType?: string
   public override readonly cause?: Error
+  public readonly [errorBrand] = 'SerializationError'
 
   constructor(
     message: string,
@@ -298,14 +342,17 @@ abstract class SchemaDefinitionError extends Error implements HttpClientError {
 
 export class InvalidSchemaError extends SchemaDefinitionError {
   public readonly name = 'InvalidSchemaError'
+  public readonly [errorBrand] = 'InvalidSchemaError'
 }
 
 export class AsyncSchemaValidationError extends SchemaDefinitionError {
   public readonly name = 'AsyncSchemaValidationError'
+  public readonly [errorBrand] = 'AsyncSchemaValidationError'
 }
 
 export class InvalidTimeoutError extends Error implements HttpClientError {
   public readonly name = 'InvalidTimeoutError'
+  public readonly [errorBrand] = 'InvalidTimeoutError'
   public readonly timeout: unknown
   public override readonly cause?: Error
 
@@ -322,6 +369,7 @@ export class InvalidBaseUrlError extends Error implements HttpClientError {
   public readonly name = 'InvalidBaseUrlError'
   public readonly baseUrl: string
   public override readonly cause?: Error
+  public readonly [errorBrand] = 'InvalidBaseUrlError'
 
   constructor(message: string, baseUrl: string, cause?: Error) {
     const enhancedMessage = `${message}
@@ -331,4 +379,89 @@ Base URL: ${baseUrl}`
     this.baseUrl = baseUrl
     this.cause = cause
   }
+}
+
+function isFetchErrorOfKind(error: unknown, kinds: string[]): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    kinds.includes((error as { [errorBrand]?: unknown })[errorBrand] as string)
+  )
+}
+
+export function isHttpError(error: unknown): error is HttpError {
+  return isFetchErrorOfKind(error, ['HttpError'])
+}
+
+export function isNetworkError(error: unknown): error is NetworkError {
+  return isFetchErrorOfKind(error, ['NetworkError'])
+}
+
+export function isAbortError(error: unknown): error is AbortError {
+  return isFetchErrorOfKind(error, ['AbortError'])
+}
+
+export function isTimeoutError(error: unknown): error is TimeoutError {
+  return isFetchErrorOfKind(error, ['TimeoutError'])
+}
+
+export function isSerializationError(
+  error: unknown
+): error is SerializationError {
+  return isFetchErrorOfKind(error, ['SerializationError'])
+}
+
+export function isSchemaValidationError(
+  error: unknown
+): error is SchemaValidationError {
+  return isFetchErrorOfKind(error, [
+    'SchemaValidationError',
+    'ContractValidationError',
+  ])
+}
+
+export function isContractValidationError(
+  error: unknown
+): error is ContractValidationError {
+  return isFetchErrorOfKind(error, ['ContractValidationError'])
+}
+
+export function isInvalidContractError(
+  error: unknown
+): error is InvalidContractError {
+  return isFetchErrorOfKind(error, ['InvalidContractError'])
+}
+
+export function isPathParameterError(
+  error: unknown
+): error is PathParameterError {
+  return isFetchErrorOfKind(error, ['PathParameterError'])
+}
+
+export function isMiddlewareError(error: unknown): error is MiddlewareError {
+  return isFetchErrorOfKind(error, ['MiddlewareError'])
+}
+
+export function isInvalidSchemaError(
+  error: unknown
+): error is InvalidSchemaError {
+  return isFetchErrorOfKind(error, ['InvalidSchemaError'])
+}
+
+export function isAsyncSchemaValidationError(
+  error: unknown
+): error is AsyncSchemaValidationError {
+  return isFetchErrorOfKind(error, ['AsyncSchemaValidationError'])
+}
+
+export function isInvalidBaseUrlError(
+  error: unknown
+): error is InvalidBaseUrlError {
+  return isFetchErrorOfKind(error, ['InvalidBaseUrlError'])
+}
+
+export function isInvalidTimeoutError(
+  error: unknown
+): error is InvalidTimeoutError {
+  return isFetchErrorOfKind(error, ['InvalidTimeoutError'])
 }
