@@ -11,7 +11,7 @@ import {
   TimeoutError,
 } from '../errors'
 import { ResponseType } from '../types'
-import { abortSettledFetch } from '../testing/stubs'
+import { abortSettledFetch, expectRequestFailure } from '../testing/stubs'
 
 const userSchema = z.object({
   id: z.number(),
@@ -235,6 +235,41 @@ it('treats a zero timeout as no deadline and completes slow requests', async () 
 
   expect(response.status).toBe(200)
   expect(response.data).toEqual({ ok: true })
+})
+
+it('defaults an omitted timeout to a 30000ms deadline', async () => {
+  vi.useFakeTimers()
+
+  try {
+    const client = createHttpClient({
+      baseUrl: 'https://api.example.com',
+      fetch: (async (_url: RequestInfo | URL, init?: RequestInit) => {
+        await new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener(
+            'abort',
+            () => {
+              reject(
+                new DOMException('This operation was aborted', 'AbortError')
+              )
+            },
+            { once: true }
+          )
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const pending = expectRequestFailure(client.get('/users'))
+
+    await vi.advanceTimersByTimeAsync(29_999)
+    await vi.advanceTimersByTimeAsync(1)
+
+    const error = (await pending) as TimeoutError
+
+    expect(error).toBeInstanceOf(TimeoutError)
+    expect(error.timeoutMs).toBe(30_000)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('snapshots config headers at client creation', async () => {

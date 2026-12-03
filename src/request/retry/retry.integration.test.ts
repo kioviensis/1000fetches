@@ -7,13 +7,149 @@ import { createHttpClient } from '../../client'
 import {
   ContractValidationError,
   HttpError,
+  InvalidRetryConfigError,
   MiddlewareError,
   AbortError,
   SerializationError,
   TimeoutError,
 } from '../../errors'
+import { expectRequestFailure } from '../../testing/stubs'
 import { server } from '../../testing/setup'
 import { ResponseType } from '../../types'
+
+describe('retry config validation', () => {
+  const jsonHeaders = { 'content-type': 'application/json' }
+
+  it('rejects a negative maxRetries as InvalidRetryConfigError', async () => {
+    const retryClient = createHttpClient({
+      baseUrl: 'https://api.example.com',
+      fetch: (async () =>
+        new Response('{"ok":true}', {
+          status: 200,
+          headers: jsonHeaders,
+        })) as typeof fetch,
+      retry: { maxRetries: -1, retryStatusCodes: [500] },
+    })
+
+    const error = await expectRequestFailure(
+      retryClient.get('/negative-max-retries')
+    )
+
+    expect(error).toBeInstanceOf(InvalidRetryConfigError)
+    expect((error as InvalidRetryConfigError).field).toBe('maxRetries')
+    expect((error as InvalidRetryConfigError).value).toBe(-1)
+  })
+
+  it('rejects a fractional maxRetries as InvalidRetryConfigError', async () => {
+    const retryClient = createHttpClient({
+      baseUrl: 'https://api.example.com',
+      fetch: (async () =>
+        new Response('{"error":"server"}', {
+          status: 500,
+          headers: jsonHeaders,
+        })) as typeof fetch,
+      retry: { maxRetries: 1.5, retryStatusCodes: [500] },
+    })
+
+    const error = await expectRequestFailure(retryClient.get('/fractional'))
+
+    expect(error).toBeInstanceOf(InvalidRetryConfigError)
+    expect((error as InvalidRetryConfigError).field).toBe('maxRetries')
+  })
+
+  it('rejects a NaN retryDelay as InvalidRetryConfigError', async () => {
+    const retryClient = createHttpClient({
+      baseUrl: 'https://api.example.com',
+      fetch: (async () =>
+        new Response('{"error":"server"}', {
+          status: 500,
+          headers: jsonHeaders,
+        })) as typeof fetch,
+      retry: { retryDelay: Number.NaN, retryStatusCodes: [500] },
+    })
+
+    const error = await expectRequestFailure(retryClient.get('/nan-delay'))
+
+    expect(error).toBeInstanceOf(InvalidRetryConfigError)
+    expect((error as InvalidRetryConfigError).field).toBe('retryDelay')
+  })
+
+  it('keeps client retry defaults when the request sets maxRetries to undefined', async () => {
+    let callCount = 0
+    const retryClient = createHttpClient({
+      baseUrl: 'https://api.example.com',
+      fetch: (async () => {
+        callCount += 1
+        return new Response('{"error":"server"}', {
+          status: 500,
+          headers: jsonHeaders,
+        })
+      }) as typeof fetch,
+      retry: { maxRetries: 2, retryDelay: 1, retryStatusCodes: [500] },
+    })
+
+    const error = await expectRequestFailure(
+      retryClient.get('/undefined-merge', { retry: { maxRetries: undefined } })
+    )
+
+    expect(error).toBeInstanceOf(HttpError)
+    expect(callCount).toBe(3)
+  })
+
+  it('snapshots retry config at client creation', async () => {
+    let callCount = 0
+    const retryConfig = {
+      maxRetries: 2,
+      retryDelay: 1,
+      retryStatusCodes: [500],
+    }
+    const retryClient = createHttpClient({
+      baseUrl: 'https://api.example.com',
+      fetch: (async () => {
+        callCount += 1
+        return new Response('{"error":"server"}', {
+          status: 500,
+          headers: jsonHeaders,
+        })
+      }) as typeof fetch,
+      retry: retryConfig,
+    })
+
+    retryConfig.maxRetries = 0
+
+    const error = await expectRequestFailure(retryClient.get('/snapshot'))
+
+    expect(error).toBeInstanceOf(HttpError)
+    expect(callCount).toBe(3)
+  })
+
+  it('clamps a jitter function that returns NaN to a zero delay', async () => {
+    const seenDelays: number[] = []
+    const retryClient = createHttpClient({
+      baseUrl: 'https://api.example.com',
+      fetch: (async () =>
+        new Response('{"error":"server"}', {
+          status: 500,
+          headers: jsonHeaders,
+        })) as typeof fetch,
+      retry: {
+        maxRetries: 1,
+        retryDelay: 300,
+        backoffFactor: 1,
+        retryStatusCodes: [500],
+        jitter: () => Number.NaN,
+        onRetry: event => {
+          seenDelays.push(event.delay)
+        },
+      },
+    })
+
+    const error = await expectRequestFailure(retryClient.get('/nan-jitter'))
+
+    expect(error).toBeInstanceOf(HttpError)
+    expect(seenDelays).toEqual([0])
+  })
+})
 
 it('retries on 500 errors and eventually succeeds with correct call count', async () => {
   const retryClient = createHttpClient({
@@ -820,7 +956,12 @@ it('classifies a timeout during the backoff window as TimeoutError', async () =>
   expect(error).toBeInstanceOf(TimeoutError)
   expect((error as TimeoutError).timeoutMs).toBe(150)
   expect((error as TimeoutError).method).toBe('GET')
-  expect((error as TimeoutError).url).toContain('/backoff-timeout')
+  expect((error as TimeoutError).url).toBe(
+    'https://api.example.com/backoff-timeout'
+  )
+  expect((error as TimeoutError).message).toBe(
+    'Request timeout after 150ms\nRequest: GET https://api.example.com/backoff-timeout'
+  )
   expect(callCount).toBe(1)
 })
 
@@ -848,6 +989,92 @@ it('classifies a backoff-window timeout as TimeoutError with a caller signal pre
 
   expect(error).toBeInstanceOf(TimeoutError)
   expect((error as TimeoutError).timeoutMs).toBe(150)
+})
+
+it('surfaces a caller-supplied TimeoutError reason unchanged when aborting during the backoff window', async () => {
+  const callerError = new TimeoutError('caller deadline')
+  const controller = new AbortController()
+  let callCount = 0
+  const retryClient = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: (async () => {
+      callCount += 1
+      return new Response('{"error":"server"}', {
+        status: 500,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as typeof fetch,
+    retry: {
+      maxRetries: 2,
+      retryDelay: 400,
+      backoffFactor: 1,
+      retryStatusCodes: [500],
+    },
+  })
+
+  const pending = retryClient.get('/backoff-branded-abort', {
+    signal: controller.signal,
+  })
+
+  await new Promise(resolve => setTimeout(resolve, 50))
+  controller.abort(callerError)
+
+  const error = await pending.catch((caught: unknown) => caught)
+
+  expect(error).toBe(callerError)
+  expect(callCount).toBe(1)
+})
+
+it('ends a slow shouldRetry hook at the request deadline', async () => {
+  const retryClient = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: (async () =>
+      new Response('{"error":"server"}', {
+        status: 500,
+        headers: { 'content-type': 'application/json' },
+      })) as typeof fetch,
+    retry: {
+      maxRetries: 1,
+      retryDelay: 1,
+      retryStatusCodes: [500],
+      shouldRetry: () =>
+        new Promise<boolean>(resolve => {
+          setTimeout(() => resolve(true), 300)
+        }),
+    },
+    timeout: 100,
+  })
+
+  const startedAt = Date.now()
+  const error = await expectRequestFailure(retryClient.get('/slow-hook'))
+  const elapsed = Date.now() - startedAt
+
+  expect(error).toBeInstanceOf(TimeoutError)
+  expect((error as TimeoutError).timeoutMs).toBe(100)
+  expect(elapsed).toBeLessThan(200)
+})
+
+it('ends an onRetry hook that never settles at the request deadline', async () => {
+  const retryClient = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: (async () =>
+      new Response('{"error":"server"}', {
+        status: 500,
+        headers: { 'content-type': 'application/json' },
+      })) as typeof fetch,
+    retry: {
+      maxRetries: 1,
+      retryDelay: 1,
+      retryStatusCodes: [500],
+      onRetry: () => new Promise<void>(() => {}),
+    },
+    timeout: 100,
+  })
+
+  const error = await expectRequestFailure(retryClient.get('/hanging-hook'))
+
+  expect(error).toBeInstanceOf(TimeoutError)
+  expect((error as TimeoutError).timeoutMs).toBe(100)
 })
 
 it('preserves the caller reason when aborting during the backoff window', async () => {

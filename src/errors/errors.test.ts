@@ -8,6 +8,7 @@ import {
   HttpError,
   InvalidBaseUrlError,
   InvalidContractError,
+  InvalidRetryConfigError,
   InvalidSchemaError,
   InvalidTimeoutError,
   MiddlewareError,
@@ -22,6 +23,7 @@ import {
   isHttpError,
   isInvalidBaseUrlError,
   isInvalidContractError,
+  isInvalidRetryConfigError,
   isInvalidSchemaError,
   isInvalidTimeoutError,
   isMiddlewareError,
@@ -153,6 +155,11 @@ const errorKinds: Array<{
     className: 'InvalidTimeoutError',
     guard: isInvalidTimeoutError,
     build: () => new InvalidTimeoutError(-1),
+  },
+  {
+    className: 'InvalidRetryConfigError',
+    guard: isInvalidRetryConfigError,
+    build: () => new InvalidRetryConfigError('maxRetries', -1),
   },
 ]
 

@@ -370,6 +370,24 @@ export class InvalidTimeoutError extends Error implements HttpClientError {
   }
 }
 
+export class InvalidRetryConfigError extends Error implements HttpClientError {
+  public readonly name = 'InvalidRetryConfigError'
+  public readonly [errorBrand] = 'InvalidRetryConfigError'
+  public readonly field: string
+  public readonly value: unknown
+  public override readonly cause?: Error
+
+  constructor(field: string, value: unknown) {
+    super(
+      `Invalid retry option: ${field} = ${String(value)}. ` +
+        'maxRetries must be a non-negative integer; retryDelay, backoffFactor, ' +
+        'and maxRetryDelay must be non-negative finite numbers.'
+    )
+    this.field = field
+    this.value = value
+  }
+}
+
 export class InvalidBaseUrlError extends Error implements HttpClientError {
   public readonly name = 'InvalidBaseUrlError'
   public readonly baseUrl: string
@@ -401,6 +419,7 @@ export type ClientError =
   | MiddlewareError
   | InvalidBaseUrlError
   | InvalidTimeoutError
+  | InvalidRetryConfigError
 
 const brandOf = (error: object): unknown =>
   (error as { [errorBrand]?: unknown })[errorBrand]
@@ -462,3 +481,6 @@ export const isInvalidBaseUrlError = makeErrorGuard<InvalidBaseUrlError>(
 export const isInvalidTimeoutError = makeErrorGuard<InvalidTimeoutError>(
   'InvalidTimeoutError'
 )
+
+export const isInvalidRetryConfigError =
+  makeErrorGuard<InvalidRetryConfigError>('InvalidRetryConfigError')

@@ -424,7 +424,9 @@ describe('Request Body Hardening', () => {
       .catch((cause: unknown) => cause)
 
     expect(error).toBeInstanceOf(SerializationError)
-    expect((error as SerializationError).message).toContain('GET')
+    expect((error as SerializationError).message).toBe(
+      'Request body is not allowed with GET requests\nRequest: GET https://api.example.com/users'
+    )
     expect(fetchStub).not.toHaveBeenCalled()
   })
 
