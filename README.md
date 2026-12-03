@@ -92,7 +92,7 @@ With native Node `fetch`, requests must resolve to absolute URLs. Use an absolut
 ### ✔️ Production-Ready Quality
 
 - **Smart retry logic** — Opt-in exponential backoff for resilient requests
-- **Timeout and cancellation support** — Built-in `AbortController` integration
+- **Timeout and cancellation support** — Built-in `AbortController` integration; `timeout: 0` means no deadline
 - **Structured error handling** — `HttpError`, `NetworkError`, `TimeoutError` with full context
 - **Dynamic defaults and middleware** — Authentication, logging, transformations
 - **Minimalistic footprint** — Production features without the bloat
@@ -102,7 +102,7 @@ With native Node `fetch`, requests must resolve to absolute URLs. Use an absolut
 - **Method-based API** — `api.get()`, `api.post()`, `api.put()`, `api.patch()`, `api.delete()`, and generic `api.request()` with full type safety
 - **Contract-first validation** — Chain `.contract()` for runtime validation and automatic type inference
 - **Smart data extraction** — Chain `.data()` for direct value access without `.data` property
-- **Automatic response parsing** — JSON/text responses parsed automatically
+- **Automatic response parsing** — JSON/text responses parsed automatically; unknown or missing content types read as `arrayBuffer` with JSON recovery under 1MB
 - **Per-request defaults** — Resolve auth, params, timeouts, retry settings, and fetch options from request context
 - **Tiny runtime footprint** — one tiny Standard Schema type dependency, tree-shakable builds
 - **TypeScript-first** — Full type inference and `IntelliSense` support
@@ -161,19 +161,40 @@ const api = createHttpClient({
 })
 ```
 
-Middleware can observe requests and responses, but it can also mutate them. Keep middleware side-effect-light; use mutation only when dynamic defaults are not enough.
+Middleware can observe requests and responses, but it can also mutate them. Each middleware option accepts a single hook or an array of hooks, run in order (arrays are copied at client creation). During request middleware, `context.url` is the pre-join path — `baseUrl` is joined after request middleware. A middleware rewrite to an absolute URL bypasses `baseUrl`; a relative rewrite keeps it. Keep middleware side-effect-light; use mutation only when dynamic defaults are not enough.
+
+The transport status is captured before response middleware runs, so response hooks can reshape `data` but cannot forge the status used for success/error classification. Response middleware is raced against the caller's `signal`, but not against the request deadline.
+
+### Error Middleware
+
+```ts
+const api = createHttpClient({
+  baseUrl: 'https://api.example.com',
+  onErrorMiddleware: (error, { url, method, signal }) => {
+    errorTracker.captureException(error, { extra: { url, method } })
+  },
+})
+```
+
+`onErrorMiddleware` accepts a hook or an ordered array. Observers fire for every failure kind, including pre-send failures such as path or serialization errors. An observer that throws is swallowed; a caller abort mid-chain stops the remaining observers. It cannot change the outcome — the original error still rejects.
+
+### Timeout and Deadline
+
+`timeout` is validated at client creation and per call: non-number, non-finite, negative, and values above `2147483647` throw `InvalidTimeoutError`. `timeout: 0` or an omitted `timeout` means **no deadline** — the request runs until the transport settles. When retries are enabled, one deadline covers the whole retry chain, including backoff sleeps, not each attempt separately.
 
 ### Error Handling
 
+Every error class carries a `Symbol.for` brand, and the package exports guard predicates — `isHttpError`, `isNetworkError`, `isTimeoutError`, `isAbortError`, `isSerializationError`, `isSchemaValidationError`, `isContractValidationError`, `isInvalidContractError`, `isPathParameterError`, `isMiddlewareError`, `isInvalidSchemaError`, `isAsyncSchemaValidationError`, `isInvalidBaseUrlError`, and `isInvalidTimeoutError`. Prefer the guards over `instanceof`: they also work in mixed CJS/ESM installs where `instanceof` fails.
+
 ```ts
 import {
-  AbortError,
-  HttpError,
-  NetworkError,
-  TimeoutError,
-  MiddlewareError,
-  PathParameterError,
-  SchemaValidationError,
+  isAbortError,
+  isHttpError,
+  isNetworkError,
+  isTimeoutError,
+  isMiddlewareError,
+  isPathParameterError,
+  isSchemaValidationError,
 } from '1000fetches'
 
 try {
@@ -183,23 +204,25 @@ try {
     })
     .contract(userSchema)
 } catch (error) {
-  if (error instanceof HttpError) {
+  if (isHttpError(error)) {
     console.log(`HTTP ${error.status}: ${error.statusText}`)
-  } else if (error instanceof NetworkError) {
+  } else if (isNetworkError(error)) {
     console.log('Network error:', error.message)
-  } else if (error instanceof TimeoutError) {
-    console.log('Request timed out')
-  } else if (error instanceof AbortError) {
-    console.log('Request was cancelled')
-  } else if (error instanceof MiddlewareError) {
+  } else if (isTimeoutError(error)) {
+    console.log(`Request timed out after ${error.timeoutMs}ms`)
+  } else if (isAbortError(error)) {
+    console.log('Request was cancelled:', error.reason)
+  } else if (isMiddlewareError(error)) {
     console.log('Middleware error:', error.message)
-  } else if (error instanceof PathParameterError) {
+  } else if (isPathParameterError(error)) {
     console.log('Path parameter error:', error.message)
-  } else if (error instanceof SchemaValidationError) {
+  } else if (isSchemaValidationError(error)) {
     console.log('Schema validation error:', error.message)
   }
 }
 ```
+
+Errors carry their context: `NetworkError` has `.method` and `.url`, `TimeoutError` has `.method`, `.url`, and `.timeoutMs`, `AbortError` keeps the caller's abort reason in `.reason`, and `SerializationError` carries status, method, URL, and response type.
 
 ## API Reference
 
@@ -213,19 +236,20 @@ function createHttpClient(config?: HttpClientConfig)
 
 **Configuration Options:**
 
-| Option                 | Type                                                                                     | Description                        |
-| ---------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------- |
-| `baseUrl`              | `string`                                                                                 | Absolute or root-relative base URL |
-| `headers`              | `Record<string, string>`                                                                 | Default headers                    |
-| `timeout`              | `number`                                                                                 | Default timeout in milliseconds    |
-| `retry`                | `RetryOptions \| boolean`                                                                | Opt-in retry configuration         |
-| `fetch`                | `typeof fetch`                                                                           | Custom fetch-compatible transport  |
-| `serializeBody`        | `(body: TBody) => BodyInit \| null \| undefined`                                         | Custom request body serializer     |
-| `serializeParams`      | `(params) => string`                                                                     | Custom query parameter serializer  |
-| `defaults`             | `(context) => RequestDefaults \| void \| Promise<RequestDefaults \| void>`               | Dynamic request defaults           |
-| `onRequestMiddleware`  | `(context: RequestContext) => RequestContext \| void \| Promise<RequestContext \| void>` | Request middleware                 |
-| `onResponseMiddleware` | `(response: ResponseType) => ResponseType \| Promise<ResponseType>`                      | Response middleware                |
-| `schemaValidator`      | `SchemaValidator`                                                                        | Custom schema validator            |
+| Option                 | Type                                                                                              | Description                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `baseUrl`              | `string`                                                                                          | Absolute or root-relative base URL                      |
+| `headers`              | `Record<string, string>`                                                                          | Default headers                                         |
+| `timeout`              | `number`                                                                                          | Deadline in milliseconds; `0`/omitted means no deadline |
+| `retry`                | `RetryOptions \| boolean`                                                                         | Opt-in retry configuration                              |
+| `fetch`                | `typeof fetch`                                                                                    | Custom fetch-compatible transport                       |
+| `serializeBody`        | `(body: TBody) => BodyInit \| null \| undefined`                                                  | Custom request body serializer                          |
+| `serializeParams`      | `(params) => string`                                                                              | Custom query parameter serializer                       |
+| `defaults`             | `(context) => RequestDefaults \| void \| Promise<RequestDefaults \| void>`                        | Dynamic request defaults                                |
+| `onRequestMiddleware`  | `(context: RequestContext) => RequestContext \| void \| Promise<RequestContext \| void>` \| array | Request middleware                                      |
+| `onResponseMiddleware` | `(response: ResponseType) => ResponseType \| Promise<ResponseType>` \| array                      | Response middleware                                     |
+| `onErrorMiddleware`    | `(error: unknown, context: { url, method, signal }) => void` \| array                             | Error observers                                         |
+| `schemaValidator`      | `SchemaValidator`                                                                                 | Custom schema validator                                 |
 
 ### <samp>HTTP Methods</samp>
 
@@ -289,7 +313,7 @@ await api.delete('/users/:id', {
 
 ### <samp>Retry Options</samp>
 
-Retries are disabled unless you set client `retry`, request `retry: true`, or request retry settings. The built-in policy retries idempotent methods by default (`GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE`), honors `Retry-After`, supports jitter, and never retries one-shot `ReadableStream` request bodies.
+Retries are disabled unless you set client `retry`, request `retry: true`, or request retry settings. The built-in policy retries idempotent methods by default (`GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE`), honors `Retry-After`, supports jitter, and never retries one-shot `ReadableStream` request bodies. A `Retry-After` longer than `maxRetryDelay` stops the retry chain instead of retrying early with a clamped delay. When a `timeout` is set, one deadline covers the whole chain — all attempts and backoff sleeps.
 
 ```ts
 const api = createHttpClient({
@@ -328,7 +352,8 @@ interface ResponseType<T> {
   data: T // Parsed response data
   status: number // HTTP status code
   statusText: string // HTTP status text
-  headers: HttpHeaders // Response headers
+  headers: HttpHeaders // Response headers as a flat record
+  rawHeaders: Headers // Native Headers; repeated set-cookie preserved via getSetCookie()
   method: HttpMethod
   url: string // Final URL
   raw: Response // Raw fetch Response
@@ -420,16 +445,16 @@ await api.delete('/users/:id', { pathParams: { id: '123' } }).void()
 
 1000fetches is intentionally small, but it is not just a thin `fetch` alias. It focuses on the features that tend to become repetitive in application code:
 
-| Capability            | What 1000fetches Provides                                             |
-| --------------------- | --------------------------------------------------------------------- |
-| **TypeScript**        | Schema-inferred response types and typed path parameters              |
-| **Path Params**       | Compile-time and runtime checks for `:param` placeholders             |
-| **Schema Validation** | Standard Schema support for Zod, Valibot, ArkType, and more           |
-| **Retry Logic**       | Opt-in retry policy with backoff, jitter, and `Retry-After`           |
-| **Error Handling**    | Structured errors for HTTP, network, timeout, and validation failures |
-| **Dynamic Defaults**  | Per-request headers, params, timeout, retry, and fetch options        |
-| **Middleware**        | Request and response middleware with typed context                    |
-| **Tree Shaking**      | Side-effect-free ESM/CJS builds                                       |
+| Capability            | What 1000fetches Provides                                                                           |
+| --------------------- | --------------------------------------------------------------------------------------------------- |
+| **TypeScript**        | Schema-inferred response types and typed path parameters                                            |
+| **Path Params**       | Compile-time and runtime checks for `:param` placeholders                                           |
+| **Schema Validation** | Standard Schema support for Zod, Valibot, ArkType, and more                                         |
+| **Retry Logic**       | Opt-in retry policy with backoff, jitter, and `Retry-After`                                         |
+| **Error Handling**    | Branded structured errors with guard predicates for HTTP, network, timeout, and validation failures |
+| **Dynamic Defaults**  | Per-request headers, params, timeout, retry, and fetch options                                      |
+| **Middleware**        | Request and response middleware with typed context                                                  |
+| **Tree Shaking**      | Side-effect-free ESM/CJS builds                                                                     |
 
 ---
 

@@ -13,10 +13,11 @@ Use this skill to write or modify TypeScript code that uses `1000fetches`, and t
 2. Use path params instead of string interpolation for templated paths.
 3. Use `.contract()` at network boundaries when response shape matters; finish with `.data()` or `.void()` when the caller does not need the full response.
 4. Use dynamic `defaults` for auth and request-shaped defaults.
-5. Import the public types and errors used in examples from `1000fetches`; do not reach into package internals.
-6. Use middleware only for observation or deliberate mutation that defaults cannot express.
+5. Import the public types, errors, and error guards used in examples from `1000fetches`; do not reach into package internals.
+6. Use middleware only for observation or deliberate mutation that defaults cannot express. `onRequestMiddleware`, `onResponseMiddleware`, and `onErrorMiddleware` each accept a hook or an ordered array.
 7. Keep retries conservative and opt-in.
-8. Do not recommend streaming callbacks; streaming telemetry is intentionally not part of the core API.
+8. Narrow errors with the exported guard predicates (`isHttpError`, `isTimeoutError`, `isAbortError`, …), not `instanceof` — the guards work in mixed CJS/ESM installs.
+9. Do not recommend streaming callbacks; streaming telemetry is intentionally not part of the core API.
 
 ## Reference Routing
 

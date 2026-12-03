@@ -18,7 +18,7 @@ This guide provides recommendations for using 1000fetches effectively in product
 
 ### ✅ DO: Create a Single Client Instance
 
-Create one client instance per API and reuse it throughout your application.
+Create one client instance per API and reuse it throughout your application. Client config is snapshotted at creation: mutating the `headers` object you passed in after creation does not affect requests.
 
 ```typescript
 import { createHttpClient } from '1000fetches'
@@ -121,20 +121,22 @@ await apiClient.get('/health', {
 
 ### ✅ DO: Handle Specific Error Types
 
+Every error class is branded with `Symbol.for` and has an exported guard predicate. Prefer the guards over `instanceof` — they work in mixed CJS/ESM installs where `instanceof` checks fail.
+
 ```typescript
 import {
-  AbortError,
-  HttpError,
-  NetworkError,
-  TimeoutError,
-  SchemaValidationError,
+  isAbortError,
+  isHttpError,
+  isNetworkError,
+  isTimeoutError,
+  isSchemaValidationError,
 } from '1000fetches'
 
 async function fetchUser(id: string) {
   try {
     return await apiClient.get(`/users/${id}`)
   } catch (error) {
-    if (error instanceof HttpError) {
+    if (isHttpError(error)) {
       switch (error.status) {
         case 404:
           throw new UserNotFoundError(`User ${id} not found`)
@@ -143,11 +145,11 @@ async function fetchUser(id: string) {
         default:
           throw new ApiError(`API error: ${error.status}`)
       }
-    } else if (error instanceof NetworkError) {
+    } else if (isNetworkError(error)) {
       throw new ConnectivityError('Network connection failed')
-    } else if (error instanceof TimeoutError) {
-      throw new TimeoutError('Request timed out')
-    } else if (error instanceof AbortError) {
+    } else if (isTimeoutError(error)) {
+      throw new TimeoutError(`Request timed out after ${error.timeoutMs}ms`)
+    } else if (isAbortError(error)) {
       throw error
     } else {
       throw error
@@ -155,6 +157,8 @@ async function fetchUser(id: string) {
   }
 }
 ```
+
+Abort reasons are preserved: an `AbortError` carries the caller's reason in `.reason`, and a deadline never converts a caller abort into a timeout.
 
 ### ✅ DO: Implement Retry Logic for Idempotent Operations
 
@@ -252,7 +256,9 @@ const apiClient = createHttpClient({
 })
 ```
 
-Middleware can observe requests and responses, and it can mutate request/response state. Keep it side-effect-light; use mutation only when dynamic defaults or request options are not expressive enough.
+Middleware can observe requests and responses, and it can mutate request/response state. Each middleware option accepts a single hook or an ordered array of hooks. During request middleware, `context.url` is the pre-join path — `baseUrl` is joined after request middleware. A rewrite to an absolute URL bypasses `baseUrl`; a relative rewrite keeps it. Response middleware is raced against the caller's `signal`, but not against the request deadline. Keep it side-effect-light; use mutation only when dynamic defaults or request options are not expressive enough.
+
+For error observation, use `onErrorMiddleware` (hook or array). Observers receive `(error, { url, method, signal })` for every failure kind, including pre-send failures such as path or serialization errors. An observer that throws is swallowed, and the original error still rejects — see Monitoring below.
 
 ### ✅ DO: Handle Middleware Errors Gracefully
 
@@ -271,31 +277,22 @@ const apiClient = createHttpClient({
 })
 ```
 
-### ✅ DO: Treat Response Status Rewrites as Explicit Recovery
+### ❌ DON'T: Rewrite Response Status in Middleware
 
-Response middleware is authoritative. If it returns a different `status`, that changed status controls whether the request resolves or throws `HttpError`.
+The transport status is captured before response middleware runs, and classification uses that snapshot. Response middleware can reshape `data` (for example, normalize an error payload), but returning a different `status` cannot turn an error response into a success or vice versa.
 
 ```typescript
+// Bad: status rewrite is ignored for success/error classification
 const apiClient = createHttpClient({
   baseUrl: 'https://api.example.com',
-  onResponseMiddleware: async response => {
-    if (response.status === 404) {
-      return {
-        ...response,
-        status: 200,
-        statusText: 'Recovered Not Found',
-        data: null,
-      }
-    }
-
-    return response
-  },
+  onResponseMiddleware: async response => ({
+    ...response,
+    status: 200, // has no effect on classification
+    data: null,
+  }),
 })
-```
 
-When you only want to normalize an error payload, keep the original status:
-
-```typescript
+// Good: normalize the payload, keep the transport status
 const apiClient = createHttpClient({
   baseUrl: 'https://api.example.com',
   onResponseMiddleware: async response => {
@@ -335,6 +332,8 @@ const apiClient = createHttpClient({
 
 ### ✅ DO: Use Appropriate Timeouts
 
+`timeout` accepts a positive finite number of milliseconds. `timeout: 0` or an omitted timeout means **no deadline**. Invalid values (`NaN`, `Infinity`, negative, above `2147483647`) throw `InvalidTimeoutError` at client creation or at call time. With retries enabled, the deadline covers the whole chain: all attempts plus backoff sleeps.
+
 ```typescript
 // Different timeouts for different operations
 const quickClient = createHttpClient({
@@ -346,9 +345,17 @@ const longRunningClient = createHttpClient({
   baseUrl: 'https://api.example.com',
   timeout: 60_000, // 60 seconds for heavy operations
 })
+
+// No deadline: rely on the transport or caller abort
+const streamingClient = createHttpClient({
+  baseUrl: 'https://api.example.com',
+  timeout: 0,
+})
 ```
 
 ### ✅ DO: Implement Request Cancellation
+
+Pass an `AbortSignal` per request. `fetch` and body reads are raced against the signal, so even a custom fetch that ignores `init.signal` still rejects when aborted. A pre-aborted signal rejects immediately, without running middleware side effects.
 
 ```typescript
 async function searchUsers(query: string, signal?: AbortSignal) {
@@ -391,6 +398,7 @@ describe('UserService', () => {
       status: 200,
       statusText: 'OK',
       headers: {},
+      rawHeaders: new Headers(),
       method: 'GET',
       url: '/users/1',
       raw: new Response(),
@@ -566,24 +574,14 @@ const response = await trackRequest('fetch_user', () =>
 
 ### ✅ DO: Monitor Error Rates
 
+Use `onErrorMiddleware` for error telemetry: it fires for every failure kind, including pre-send failures, and cannot change the outcome. Observer throws are swallowed, so a broken reporter never breaks the request path.
+
 ```typescript
 const apiClient = createHttpClient({
-  onResponseMiddleware: async response => {
-    if (response.status >= 400) {
-      errorTracker.captureException(
-        new Error(`API Error: ${response.status}`),
-        {
-          extra: {
-            url: response.url,
-            method: response.method,
-            status: response.status,
-            data: response.data,
-          },
-        }
-      )
-    }
-
-    return response
+  onErrorMiddleware: (error, { url, method }) => {
+    errorTracker.captureException(error, {
+      extra: { url, method },
+    })
   },
 })
 ```
@@ -627,7 +625,7 @@ try {
   const user = await apiClient.get('/users/1')
   return user.data
 } catch (error) {
-  if (error instanceof HttpError && error.status === 404) {
+  if (isHttpError(error) && error.status === 404) {
     return null
   }
   throw error // Re-throw unexpected errors

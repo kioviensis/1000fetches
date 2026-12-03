@@ -1,6 +1,6 @@
 # Client Setup And Defaults
 
-Use `createHttpClient` once per API surface and share that client.
+Use `createHttpClient` once per API surface and share that client. Client config is snapshotted at creation: mutating the caller's `headers` object afterwards does not affect requests.
 
 ```ts
 import { createHttpClient } from '1000fetches'
@@ -10,6 +10,8 @@ export const api = createHttpClient({
   timeout: 10_000,
 })
 ```
+
+`timeout` is validated at creation and per call: non-number, non-finite, negative, and values above `2147483647` throw `InvalidTimeoutError`. `timeout: 0` or an omitted timeout means no deadline.
 
 ## Dynamic Defaults
 

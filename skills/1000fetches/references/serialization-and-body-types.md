@@ -8,9 +8,12 @@ await api.post('/users', { name: 'Ada' })
 
 Native body values such as `FormData`, `URLSearchParams`, `Blob`,
 `ArrayBuffer`, `ArrayBufferView`, strings, and `ReadableStream` are passed as
-fetch bodies. Body requests set `duplex: 'half'` automatically for native fetch
-contexts that require it. `ReadableStream` bodies are one-shot and are not
-replayed by built-in retries.
+fetch bodies; cross-realm instances are detected via `toString` tags, so
+`FormData` from another realm works. `SharedArrayBuffer` and non-serializable
+values (for example functions) throw. `GET`/`HEAD` requests with a non-null
+body throw `SerializationError` before fetch. Body requests set
+`duplex: 'half'` only for `ReadableStream` bodies. `ReadableStream` bodies are
+one-shot and are not replayed by built-in retries.
 
 Use `serializeBody` when an API needs a custom wire format. A narrow serializer narrows accepted bodies for write methods.
 

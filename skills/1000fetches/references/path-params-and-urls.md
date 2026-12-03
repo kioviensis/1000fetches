@@ -20,6 +20,10 @@ await api.get('/search', {
 })
 ```
 
+`NaN` and `Infinity` param values throw `SerializationError` naming the key. Path templates interpolate only the path part — colon params in a query string stay verbatim. Inherited keys (prototype chain) do not interpolate; non-finite and `'.'`/`'..'` path values throw `PathParameterError`.
+
+Request URLs that are scheme-relative (`//host/x`) or scheme-only (`data:...`) throw `InvalidBaseUrlError`. `baseUrl` also rejects `//`, `?`, and `#` values.
+
 For Node native `fetch`, provide an absolute `baseUrl` unless using a custom fetch implementation that supports relative URLs.
 
 ```ts
