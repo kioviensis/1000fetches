@@ -1,4 +1,5 @@
 import { HttpError, isHttpError, isNetworkError } from '../../errors'
+import { shouldLoadRetryPolicy } from './gate'
 import type {
   HttpMethod,
   RetryContext,
@@ -34,24 +35,11 @@ const DEFAULT_RETRY_POLICY: Omit<RetryPolicy, 'shouldRetry' | 'onRetry'> = {
   respectRetryAfter: true,
 }
 
-function shouldUseRetryPolicy(
-  clientRetry?: RetryOptions | boolean,
-  requestRetry?: RetryOptions | boolean
-): boolean {
-  return (
-    requestRetry !== false &&
-    (clientRetry === true ||
-      typeof clientRetry === 'object' ||
-      requestRetry === true ||
-      typeof requestRetry === 'object')
-  )
-}
-
 export function createRetryPolicy(
   clientRetry?: RetryOptions | boolean,
   requestRetry?: RetryOptions | boolean
 ): RetryPolicy | undefined {
-  if (!shouldUseRetryPolicy(clientRetry, requestRetry)) {
+  if (!shouldLoadRetryPolicy(clientRetry, requestRetry)) {
     return undefined
   }
 
@@ -152,7 +140,7 @@ export function calculateRetryDelay(
   retryConfig: RetryPolicy | undefined,
   error: Error
 ): number | undefined {
-  if (!retryConfig) return 0
+  if (!retryConfig) return undefined
 
   const retryAfterDelay = retryConfig.respectRetryAfter
     ? getRetryAfterDelay(error)

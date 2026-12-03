@@ -20,16 +20,8 @@ import {
   type PathParams,
 } from './utils/path'
 import { isSuccessfulStatus, successStatusValidator } from './status'
-import {
-  appendRequestQueryParams,
-  createRequestInit,
-  resolveRequestOptions,
-} from './request/options'
-import {
-  assertRequestUrlSupported,
-  constructUrl,
-  isAbsoluteUrl,
-} from './request/url'
+import { createRequestInit, resolveRequestOptions } from './request/options'
+import { buildFinalRequestUrl, isAbsoluteUrl } from './request/url'
 import { InvalidBaseUrlError } from './errors'
 import {
   applyRequestMiddleware,
@@ -211,19 +203,15 @@ export function createHttpRequest<TSerializedBody = unknown>(
         )
       }
 
-      requestContext.url = baseUrl
-        ? constructUrl(baseUrl, requestContext.url)
-        : requestContext.url
-
-      requestContext.url = appendRequestQueryParams(
-        requestContext.url,
-        requestContext.params,
-        customSerializeParams,
-        { method: requestContext.method, url: requestContext.url }
-      )
+      requestContext.url = buildFinalRequestUrl({
+        baseUrl,
+        requestUrl: requestContext.url,
+        params: requestContext.params,
+        serializeParams: customSerializeParams,
+        method: requestContext.method,
+        usesNativeFetch,
+      })
       errorContext.url = requestContext.url
-
-      assertRequestUrlSupported(requestContext.url, usesNativeFetch)
 
       const requestInit = createRequestInit({
         context: requestContext,

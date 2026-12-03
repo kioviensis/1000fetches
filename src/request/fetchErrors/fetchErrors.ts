@@ -17,9 +17,9 @@ export async function fetchWithNetworkError(
     )
 
     if (
-    isAbortErrorByName(standardizedError) ||
-    isNetworkError(standardizedError)
-  ) {
+      isAbortErrorByName(standardizedError) ||
+      isNetworkError(standardizedError)
+    ) {
       throw standardizedError
     }
 

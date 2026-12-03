@@ -1,4 +1,6 @@
 import { InvalidBaseUrlError } from '../errors'
+import type { RequestParamsType, SerializeParams } from '../types'
+import { serializeQueryParams } from './serialization'
 
 export function validateAndNormalizeBaseUrl(baseUrl?: string): string {
   if (!baseUrl) {
@@ -67,6 +69,56 @@ export function appendQueryString(url: string, queryString: string): string {
     : `?${normalizedQuery}`
 
   return `${path}${nextSearch}${hash}`
+}
+
+export function buildFinalRequestUrl({
+  baseUrl,
+  requestUrl,
+  params,
+  serializeParams,
+  method,
+  usesNativeFetch,
+}: {
+  baseUrl: string
+  requestUrl: string
+  params?: RequestParamsType
+  serializeParams?: SerializeParams
+  method: string
+  usesNativeFetch: boolean
+}): string {
+  const joinedUrl = baseUrl ? constructUrl(baseUrl, requestUrl) : requestUrl
+  const finalUrl = appendRequestQueryParams({
+    url: joinedUrl,
+    params,
+    serializeParams,
+    context: { method, url: joinedUrl },
+  })
+
+  assertRequestUrlSupported(finalUrl, usesNativeFetch)
+
+  return finalUrl
+}
+
+function appendRequestQueryParams({
+  url,
+  params,
+  serializeParams,
+  context,
+}: {
+  url: string
+  params?: RequestParamsType
+  serializeParams?: SerializeParams
+  context?: { method?: string; url?: string }
+}): string {
+  if (!params) {
+    return url
+  }
+
+  const queryString = serializeParams
+    ? serializeParams(params)
+    : serializeQueryParams(params, context)
+
+  return queryString ? appendQueryString(url, queryString) : url
 }
 
 export function assertRequestUrlSupported(

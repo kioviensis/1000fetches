@@ -1,5 +1,6 @@
 import { processResponse } from '../response'
 import { releaseUnreadBody } from './body'
+import { shouldLoadRetryPolicy } from './retry/gate'
 import { TimeoutError } from '../errors'
 import { isReplayableBody } from './serialization'
 import {
@@ -267,17 +268,4 @@ export async function executeHttpRequestWithRetry<TResponse>({
   } finally {
     cleanupChain()
   }
-}
-
-function shouldLoadRetryPolicy(
-  clientRetry?: RetryOptions | boolean,
-  requestRetry?: RetryOptions | boolean
-): boolean {
-  return (
-    requestRetry !== false &&
-    (clientRetry === true ||
-      typeof clientRetry === 'object' ||
-      requestRetry === true ||
-      typeof requestRetry === 'object')
-  )
 }

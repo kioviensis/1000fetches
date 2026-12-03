@@ -9,16 +9,13 @@ import type {
   RequestParamsType,
   RetryOptions,
   SerializeBody,
-  SerializeParams,
 } from '../types'
 import { assertValidTimeout } from './abort'
 import {
   mergeFetchOptions,
   sanitizeFetchOptions,
-  serializeQueryParams,
   serializeRequestBody,
 } from './serialization'
-import { appendQueryString } from './url'
 
 type ResponseBodyType = HttpRequestOptions['responseType']
 
@@ -74,23 +71,6 @@ export function resolveRequestOptions<
     retry: options.retry ?? defaults?.retry,
     responseType: options.responseType ?? defaults?.responseType,
   }
-}
-
-export function appendRequestQueryParams(
-  url: string,
-  params: RequestParamsType | undefined,
-  serializeParams: SerializeParams | undefined,
-  context?: { method?: string; url?: string }
-): string {
-  if (!params) {
-    return url
-  }
-
-  const queryString = serializeParams
-    ? serializeParams(params)
-    : serializeQueryParams(params, context)
-
-  return queryString ? appendQueryString(url, queryString) : url
 }
 
 export function createRequestInit<TBody>({

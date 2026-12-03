@@ -35,52 +35,36 @@ export async function applyRequestMiddleware<TBody>({
   const hooks = Array.isArray(onRequestMiddleware)
     ? onRequestMiddleware
     : [onRequestMiddleware]
+  let currentContext = cloneRequestContext(context)
 
-  try {
-    let currentContext = cloneRequestContext(context)
-
-    for (const hook of hooks) {
-      if (isSignalAborted(signal)) {
-        throw createPreAbortedRequestError(readSignalReason(signal))
+  for (const hook of hooks) {
+    const middlewareResult = await runMiddlewareHook(
+      hook,
+      currentContext,
+      signal,
+      {
+        stage: 'request',
+        action: 'Request',
+        url: context.url,
+        method: context.method,
       }
-
-      const middlewareResult = await raceAbortSignal(
-        Promise.resolve(hook(currentContext)),
-        signal
-      )
-
-      if (middlewareResult !== undefined) {
-        if (!isRequestContextLike(middlewareResult)) {
-          throw new MiddlewareError(
-            'Request middleware must return a valid RequestContext object',
-            'request',
-            context.url,
-            context.method
-          )
-        }
-
-        currentContext = middlewareResult as RequestContext<TBody>
-      }
-    }
-
-    return currentContext
-  } catch (error) {
-    if (isSignalAborted(signal)) {
-      throw createPreAbortedRequestError(readSignalReason(signal))
-    }
-
-    if (isMiddlewareError(error) || isAbortErrorByName(error)) {
-      throw error
-    }
-
-    throw new MiddlewareError(
-      createErrorMessage('Request middleware failed', error),
-      'request',
-      context.url,
-      context.method,
-      createStandardizedError(error, 'Request middleware')
     )
+
+    if (middlewareResult !== undefined) {
+      if (!isRequestContextLike(middlewareResult)) {
+        throw new MiddlewareError(
+          'Request middleware must return a valid RequestContext object',
+          'request',
+          context.url,
+          context.method
+        )
+      }
+
+      currentContext = middlewareResult as RequestContext<TBody>
+    }
   }
+
+  return currentContext
 }
 
 export async function applyResponseMiddleware<TResponse>({
@@ -103,33 +87,53 @@ export async function applyResponseMiddleware<TResponse>({
   const hooks = Array.isArray(onResponseMiddleware)
     ? onResponseMiddleware
     : [onResponseMiddleware]
+  let currentResponse: ResponseType<unknown> = response
 
-  try {
-    let currentResponse: ResponseType<unknown> = response
+  for (const hook of hooks) {
+    const middlewareResult = await runMiddlewareHook(
+      hook,
+      currentResponse,
+      signal,
+      { stage: 'response', action: 'Response', url, method }
+    )
 
-    for (const hook of hooks) {
-      if (isSignalAborted(signal)) {
-        throw createPreAbortedRequestError(readSignalReason(signal))
-      }
-
-      const middlewareResult = await raceAbortSignal(
-        Promise.resolve(hook(currentResponse)),
-        signal
+    if (!isResponseTypeLike(middlewareResult)) {
+      throw new MiddlewareError(
+        'Response middleware must return a valid ResponseType object',
+        'response',
+        url,
+        method
       )
-
-      if (!isResponseTypeLike(middlewareResult)) {
-        throw new MiddlewareError(
-          'Response middleware must return a valid ResponseType object',
-          'response',
-          url,
-          method
-        )
-      }
-
-      currentResponse = middlewareResult
     }
 
-    return currentResponse as ResponseType<TResponse>
+    currentResponse = middlewareResult
+  }
+
+  return currentResponse as ResponseType<TResponse>
+}
+
+async function runMiddlewareHook<TValue, TResult>(
+  hook: (value: TValue) => TResult | Promise<TResult>,
+  value: TValue,
+  signal: AbortSignal | undefined,
+  {
+    stage,
+    action,
+    url,
+    method,
+  }: {
+    stage: 'request' | 'response'
+    action: string
+    url: string
+    method: string
+  }
+): Promise<TResult> {
+  try {
+    if (isSignalAborted(signal)) {
+      throw createPreAbortedRequestError(readSignalReason(signal))
+    }
+
+    return await raceAbortSignal(Promise.resolve(hook(value)), signal)
   } catch (error) {
     if (isSignalAborted(signal)) {
       throw createPreAbortedRequestError(readSignalReason(signal))
@@ -140,11 +144,11 @@ export async function applyResponseMiddleware<TResponse>({
     }
 
     throw new MiddlewareError(
-      createErrorMessage('Response middleware failed', error),
-      'response',
+      createErrorMessage(`${action} middleware failed`, error),
+      stage,
       url,
       method,
-      createStandardizedError(error, 'Response middleware')
+      createStandardizedError(error, `${action} middleware`)
     )
   }
 }
