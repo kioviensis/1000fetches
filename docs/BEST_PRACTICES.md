@@ -256,7 +256,7 @@ const apiClient = createHttpClient({
 })
 ```
 
-Middleware can observe requests and responses, and it can mutate request/response state. Each middleware option accepts a single hook or an ordered array of hooks. During request middleware, `context.url` is the pre-join path — `baseUrl` is joined after request middleware. A rewrite to an absolute URL bypasses `baseUrl`; a relative rewrite keeps it. Response middleware is raced against the caller's `signal`, but not against the request deadline. Keep it side-effect-light; use mutation only when dynamic defaults or request options are not expressive enough.
+Middleware can observe requests and responses, and it can mutate request/response state. Each middleware option accepts a single hook or an ordered array of hooks. During request middleware, `context.url` is the pre-join path — `baseUrl` is joined after request middleware. A rewrite to an absolute URL bypasses `baseUrl`; a relative rewrite keeps it. Response middleware is raced against the caller's `signal` and the request deadline. Keep it side-effect-light; use mutation only when dynamic defaults or request options are not expressive enough.
 
 For error observation, use `onErrorMiddleware` (hook or array). Observers receive `(error, { url, method, signal })` for every failure kind, including pre-send failures such as path or serialization errors. An observer that throws is swallowed, and the original error still rejects — see Monitoring below.
 

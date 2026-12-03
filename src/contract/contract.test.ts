@@ -508,9 +508,35 @@ it('rejects when a contract is attached after auto-start', async () => {
   await Promise.resolve()
 
   await expect(request.contract(z.object({ ok: z.boolean() }))).rejects.toThrow(
-    InvalidContractError
+    /Cannot attach a response contract after the request has started/
   )
 
+  expect(callCount).toBe(1)
+})
+
+it('rejects a second contract attached before the request starts', async () => {
+  let callCount = 0
+  const client = createHttpClient({
+    fetch: (async () => {
+      callCount += 1
+      return new Response('{"ok":true}', {
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as typeof fetch,
+  })
+
+  const request = client.get('https://api.example.com/users')
+  const first = request.contract(z.object({ ok: z.boolean() }))
+
+  await expect(
+    request.contract(z.object({ also: z.boolean() }))
+  ).rejects.toThrow(/Only one response contract may be attached per request/)
+  await expect(
+    request.contract(z.object({ also: z.boolean() }))
+  ).rejects.toThrow(InvalidContractError)
+
+  const data = await first.data()
+  expect(data).toEqual({ ok: true })
   expect(callCount).toBe(1)
 })
 
@@ -532,7 +558,9 @@ it('rejects late status-map contracts after the request has started', async () =
         304: z.undefined(),
       },
     })
-  ).rejects.toThrow(InvalidContractError)
+  ).rejects.toThrow(
+    /Cannot attach a response contract after the request has started/
+  )
 
   expect(callCount).toBe(1)
 })

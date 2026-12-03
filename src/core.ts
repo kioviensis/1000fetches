@@ -46,25 +46,20 @@ type InternalHttpRequestOptions<
   TBody = unknown,
   TParams extends RequestParamsType = RequestParamsType,
 > = HttpRequestOptions<TBody, TParams> & {
+  // Back-channel for response contracts: a custom success-status predicate
+  // carried in the options bag; the symbol key keeps it out of the public
+  // request options type.
   [successStatusValidator]?: (status: number) => boolean
 }
 
 export interface HttpClientConfig<TSerializedBody = unknown> {
-  /** Base URL for all requests */
   baseUrl?: string
-  /** Default headers */
   headers?: HttpHeaders
-  /** Default timeout */
   timeout?: number
-  /** Schema validator */
   schemaValidator?: SchemaValidator
-  /** Default retry configuration */
   retry?: RetryOptions | boolean
-  /** Custom fetch implementation */
   fetch?: CustomFetch
-  /** Custom body serializer */
   serializeBody?: SerializeBody<TSerializedBody>
-  /** Custom params serializer */
   serializeParams?: SerializeParams
   /** Per-request defaults resolved before request options and middleware */
   defaults?: <
@@ -74,19 +69,12 @@ export interface HttpClientConfig<TSerializedBody = unknown> {
   >(
     context: RequestDefaultsContext<TBody, TParams, Path>
   ) => RequestDefaults | void | Promise<RequestDefaults | void>
-  /** Request middleware - can modify request before sending */
   onRequestMiddleware?: RequestMiddleware | RequestMiddleware[]
-  /** Response middleware - can modify response after receiving */
   onResponseMiddleware?: ResponseMiddleware | ResponseMiddleware[]
   /** Error observers - run on any request failure, cannot change the error */
   onErrorMiddleware?: ErrorMiddleware | ErrorMiddleware[]
 }
 
-/**
- * Creates an HTTP request handler with the given configuration.
- * This is the core function that handles all HTTP requests with retry logic,
- * middleware, serialization, defaults, and timeouts.
- */
 export function createHttpRequest<TSerializedBody = unknown>(
   config: HttpClientConfig<TSerializedBody> = {}
 ) {
@@ -105,7 +93,11 @@ export function createHttpRequest<TSerializedBody = unknown>(
   const defaultHeaders: HttpHeaders = callerHeaders ? { ...callerHeaders } : {}
   const clientRetry =
     typeof config.retry === 'object' && config.retry !== null
-      ? { ...config.retry }
+      ? {
+          ...config.retry,
+          retryStatusCodes: config.retry.retryStatusCodes?.slice(),
+          retryMethods: config.retry.retryMethods?.slice(),
+        }
       : config.retry
   const usesNativeFetch = customFetch === undefined
 

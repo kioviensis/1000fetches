@@ -228,6 +228,7 @@ function joinPathSegments(basePath: string, requestPath: string): string {
     : `${basePath}/${requestPath}`
 }
 
+// A scheme with no // (e.g. mailto:) is not fetchable relative to baseUrl; treat it as non-relative so it rejects, matching isAbsoluteUrl's // requirement.
 function isSchemeRelativeOrSchemeOnly(url: string): boolean {
   return url.startsWith('//') || /^[a-zA-Z][a-zA-Z\d+\-.]*:(?!\/\/)/.test(url)
 }

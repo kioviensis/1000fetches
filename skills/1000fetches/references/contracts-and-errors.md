@@ -1,6 +1,6 @@
 # Contracts And Errors
 
-Use `.contract()` when response data should be validated at runtime and inferred at compile time. Pass Standard Schema-compatible schemas such as Zod, Valibot, or ArkType schemas.
+Use `.contract()` when response data should be validated at runtime and inferred at compile time. Pass Standard Schema-compatible schemas such as Zod, Valibot, or ArkType schemas. The contract machinery loads on first use — a client that never calls `.contract()` never loads the contract chunk, though a bundler consuming the CJS build may inline it (the transport starts only after the chunk has patched request options, so contract success-status classification is unaffected).
 
 ```ts
 import { z } from 'zod'

@@ -4,7 +4,6 @@ import { generatePath } from './path'
 const client = createHttpClient({ baseUrl: 'https://api.example.com' })
 const dynamicPath: string = '/users/:id'
 
-// GET
 // @ts-expect-error required path params must be provided
 client.get('/users/:id')
 // @ts-expect-error required path params must be provided
@@ -21,11 +20,11 @@ client.get('users/:id', { pathParams: { id: 1 } })
 client.get('https://api.example.com/users/:id', { pathParams: { id: 1 } })
 client.get('/users/:id', { pathParams: { id: 1 } })
 client.get(
+  '/users/:id?/posts/:postId',
   // @ts-expect-error optional path params must be trailing
   { pathParams: { postId: 1 } }
 )
 
-// POST
 // @ts-expect-error required path params must be provided
 client.post('/users/:id')
 // @ts-expect-error required path params must be provided
@@ -42,7 +41,6 @@ client.post(
   { pathParams: { postId: 1 } }
 )
 
-// PUT
 // @ts-expect-error required path params must be provided
 client.put('/users/:id', { name: 'Test' })
 client.put('/users/:id?', { name: 'Test' })
@@ -55,7 +53,6 @@ client.put(
   { pathParams: { postId: 1 } }
 )
 
-// PATCH
 // @ts-expect-error required path params must be provided
 client.patch('/users/:id', { name: 'Test' })
 client.patch('/users/:id?', { name: 'Test' })
@@ -68,18 +65,17 @@ client.patch(
   { pathParams: { postId: 1 } }
 )
 
-// DELETE
 // @ts-expect-error required path params must be provided
 client.delete('/users/:id')
 client.delete('/users/:id?')
 client.delete('/users/:id?', { pathParams: { id: 1 } })
 client.delete(dynamicPath, { pathParams: { id: 1 } })
 client.delete(
+  '/users/:id?/posts/:postId',
   // @ts-expect-error optional path params must be trailing
   { pathParams: { postId: 1 } }
 )
 
-// REQUEST
 // @ts-expect-error required path params must be provided
 client.request('/users/:id')
 // @ts-expect-error required path params must be provided
@@ -96,7 +92,6 @@ client.request('/users/:id?/posts/:postId', {
   pathParams: { postId: 1 },
 })
 
-// generatePath
 generatePath('/users')
 // @ts-expect-error required path params must be provided
 generatePath('/users/:id')

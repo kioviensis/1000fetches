@@ -65,7 +65,6 @@ it('should handle middleware that adds query parameters to URL', async () => {
   server.use(
     http.get('https://api.example.com/users', ({ request }) => {
       const url = new URL(request.url)
-      // The debug param should be there, and additional params should be added
       expect(url.searchParams.has('debug')).toBe(true)
       expect(url.searchParams.get('page')).toBe('1')
       expect(url.searchParams.get('limit')).toBe('10')
@@ -206,7 +205,6 @@ it('should handle middleware that removes query params from URL', async () => {
   server.use(
     http.get('https://api.example.com/users', ({ request }) => {
       const url = new URL(request.url)
-      // Middleware removed existing params, but new params should still be added
       expect(url.searchParams.get('page')).toBe('1')
       expect(url.searchParams.get('limit')).toBe('10')
       return HttpResponse.json({ users: [] })
@@ -291,7 +289,7 @@ it('rejects a middleware URL rewrite with InvalidBaseUrlError', async () => {
 
 it('should handle middleware that returns same URL', async () => {
   const middleware = vi.fn(context => {
-    return context // No change
+    return context
   })
 
   const clientWithMiddleware = createHttpClient({
@@ -362,7 +360,7 @@ it('should isolate request middleware mutations from caller options', async () =
 
 it('should handle response middleware that returns undefined', async () => {
   const onResponseMiddleware = vi.fn(() => {
-    return undefined as any // Invalid return - should trigger validation error
+    return undefined as any
   })
 
   const clientWithMiddleware = createHttpClient({
@@ -478,7 +476,7 @@ it('should not double-wrap MiddlewareError thrown by response middleware', async
 
 it('should handle response middleware that returns null', async () => {
   const onResponseMiddleware = vi.fn(() => {
-    return null as any // Invalid return - should trigger validation error
+    return null as any
   })
 
   const clientWithMiddleware = createHttpClient({
@@ -503,7 +501,7 @@ it('should handle response middleware that returns null', async () => {
 
 it('should handle response middleware that returns object without data property', async () => {
   const onResponseMiddleware = vi.fn(() => {
-    return { status: 200, statusText: 'OK' } as any // Missing 'data' property
+    return { status: 200, statusText: 'OK' } as any
   })
 
   const clientWithMiddleware = createHttpClient({
@@ -528,7 +526,7 @@ it('should handle response middleware that returns object without data property'
 
 it('should handle response middleware that returns primitive value', async () => {
   const onResponseMiddleware = vi.fn(() => {
-    return 'invalid response' as any // Primitive value - should trigger validation error
+    return 'invalid response' as any
   })
 
   const clientWithMiddleware = createHttpClient({

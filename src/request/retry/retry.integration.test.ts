@@ -122,6 +122,34 @@ describe('retry config validation', () => {
     expect(callCount).toBe(3)
   })
 
+  it('snapshots retry status codes at client creation', async () => {
+    let callCount = 0
+    const retryConfig = {
+      maxRetries: 2,
+      retryDelay: 1,
+      retryStatusCodes: [500],
+    }
+    const retryClient = createHttpClient({
+      baseUrl: 'https://api.example.com',
+      fetch: (async () => {
+        callCount += 1
+        return new Response('{"error":"server"}', {
+          status: 502,
+          headers: jsonHeaders,
+        })
+      }) as typeof fetch,
+      retry: retryConfig,
+    })
+
+    retryConfig.retryStatusCodes.push(502)
+
+    const error = await expectRequestFailure(retryClient.get('/snapshot-array'))
+
+    expect(error).toBeInstanceOf(HttpError)
+    expect((error as HttpError).status).toBe(502)
+    expect(callCount).toBe(1)
+  })
+
   it('clamps a jitter function that returns NaN to a zero delay', async () => {
     const seenDelays: number[] = []
     const retryClient = createHttpClient({
@@ -211,7 +239,7 @@ it('lets request retry false disable client retry', async () => {
       callCount += 1
       return new Response('{"error":"server"}', {
         status: 500,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })
     }) as typeof fetch,
     retry: {
@@ -237,13 +265,13 @@ it('retries HTTP status failures even when the error body is malformed', async (
       if (callCount === 1) {
         return new Response('not-json', {
           status: 500,
-          headers: { 'content-type': 'application/json' },
+          headers: jsonHeaders,
         })
       }
 
       return new Response('{"success":true}', {
         status: 200,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })
     }) as typeof fetch,
     retry: {
@@ -268,7 +296,7 @@ it('does not retry unless retry options are enabled', async () => {
       callCount += 1
       return new Response('{"error":"server"}', {
         status: 500,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })
     }) as typeof fetch,
   })
@@ -285,7 +313,7 @@ it('does not retry on 400 client errors', async () => {
       callCount += 1
       return new Response('{"error":"bad request"}', {
         status: 400,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })
     }) as typeof fetch,
     retry: {
@@ -306,7 +334,7 @@ it('does not retry unsafe methods by default', async () => {
       callCount += 1
       return new Response('{"error":"server"}', {
         status: 500,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })
     }) as typeof fetch,
     retry: {
@@ -332,13 +360,13 @@ it('retries unsafe methods when explicitly enabled', async () => {
       if (callCount === 1) {
         return new Response('{"error":"server"}', {
           status: 500,
-          headers: { 'content-type': 'application/json' },
+          headers: jsonHeaders,
         })
       }
 
       return new Response('{"success":true}', {
         status: 200,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })
     }) as typeof fetch,
     retry: {
@@ -363,7 +391,7 @@ it('does not retry one-shot ReadableStream request bodies', async () => {
       callCount += 1
       return new Response('{"error":"server"}', {
         status: 500,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })
     }) as typeof fetch,
     retry: {
@@ -407,13 +435,13 @@ it('honors Retry-After, jitter, and onRetry metadata', async () => {
         if (callCount === 2) {
           return new Response('{"error":"again"}', {
             status: 503,
-            headers: { 'content-type': 'application/json' },
+            headers: jsonHeaders,
           })
         }
 
         return new Response('{"success":true}', {
           status: 200,
-          headers: { 'content-type': 'application/json' },
+          headers: jsonHeaders,
         })
       }) as typeof fetch,
       retry: {
@@ -459,7 +487,7 @@ it('uses exponential backoff with increasing delays', async () => {
     fetch: (async () =>
       new Response('{"error":"server"}', {
         status: 500,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })) as typeof fetch,
     retry: {
       maxRetries: 2,
@@ -503,7 +531,7 @@ it('does not retry response middleware failures by default', async () => {
       callCount += 1
       return new Response('{"ok":true}', {
         status: 200,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })
     }) as typeof fetch,
     onResponseMiddleware: () => undefined as never,
@@ -529,7 +557,7 @@ it('does not retry contract validation failures by default', async () => {
       callCount += 1
       return new Response('{"success":"nope"}', {
         status: 200,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })
     }) as typeof fetch,
     retry: {
@@ -556,7 +584,7 @@ it('does not retry serialization failures by default', async () => {
       callCount += 1
       return new Response('not-json', {
         status: 200,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })
     }) as typeof fetch,
     retry: {
@@ -583,13 +611,13 @@ it('lets custom shouldRetry override the built-in policy', async () => {
       if (callCount === 1) {
         return new Response('{"error":"retry me"}', {
           status: 400,
-          headers: { 'content-type': 'application/json' },
+          headers: jsonHeaders,
         })
       }
 
       return new Response('{"success":true}', {
         status: 200,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })
     }) as typeof fetch,
     retry: {
@@ -624,7 +652,7 @@ it('stops retrying when Retry-After exceeds the max retry delay', async () => {
 
       return new Response('{"success":true}', {
         status: 200,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })
     }) as typeof fetch,
     retry: {
@@ -655,13 +683,13 @@ it('treats a throwing shouldRetry as no retry', async () => {
       if (callCount === 1) {
         return new Response('{"error":"server"}', {
           status: 500,
-          headers: { 'content-type': 'application/json' },
+          headers: jsonHeaders,
         })
       }
 
       return new Response('{"success":true}', {
         status: 200,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })
     }) as typeof fetch,
     retry: {
@@ -694,13 +722,13 @@ it('keeps the successful retry when onRetry throws', async () => {
       if (callCount === 1) {
         return new Response('{"error":"server"}', {
           status: 500,
-          headers: { 'content-type': 'application/json' },
+          headers: jsonHeaders,
         })
       }
 
       return new Response('{"success":true}', {
         status: 200,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })
     }) as typeof fetch,
     retry: {
@@ -727,7 +755,7 @@ it('keeps the original error when onRetry throws and all attempts fail', async (
       callCount += 1
       return new Response('{"error":"server"}', {
         status: 500,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })
     }) as typeof fetch,
     retry: {
@@ -759,7 +787,7 @@ it('bounds the total wait across retries with a single timeout', async () => {
       if (callCount === 1) {
         return new Response('{"error":"server"}', {
           status: 500,
-          headers: { 'content-type': 'application/json' },
+          headers: jsonHeaders,
         })
       }
       await new Promise(resolve => {
@@ -767,7 +795,7 @@ it('bounds the total wait across retries with a single timeout', async () => {
       })
       return new Response('{"error":"server"}', {
         status: 500,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })
     }) as typeof fetch,
     retry: {
@@ -808,7 +836,7 @@ it('cancels the response body of a failed attempt before the backoff', async () 
       if (callCount === 1) {
         firstResponse = new Response(failedAttemptBody, {
           status: 500,
-          headers: { 'content-type': 'application/json' },
+          headers: jsonHeaders,
         })
         return firstResponse
       }
@@ -825,7 +853,7 @@ it('cancels the response body of a failed attempt before the backoff', async () 
       events.push(`fetch-${callCount}`)
       return new Response('{"success":true}', {
         status: 200,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })
     }) as typeof fetch,
     retry: {
@@ -897,13 +925,13 @@ it('keeps the retry chain when releasing the failed body rejects', async () => {
       if (callCount === 1) {
         return new ResponseWithRejectingBodyCancel('{"error":"server"}', {
           status: 500,
-          headers: { 'content-type': 'application/json' },
+          headers: jsonHeaders,
         })
       }
 
       return new Response('{"success":true}', {
         status: 200,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })
     }) as typeof fetch,
     retry: {
@@ -927,7 +955,7 @@ it('classifies a timeout during the backoff window as TimeoutError', async () =>
       callCount += 1
       return new Response('{"error":"server"}', {
         status: 500,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })
     }) as typeof fetch,
     retry: {
@@ -962,7 +990,7 @@ it('classifies a backoff-window timeout as TimeoutError with a caller signal pre
     fetch: (async () =>
       new Response('{"error":"server"}', {
         status: 500,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })) as typeof fetch,
     retry: {
       maxRetries: 2,
@@ -991,7 +1019,7 @@ it('surfaces a caller-supplied TimeoutError reason unchanged when aborting durin
       callCount += 1
       return new Response('{"error":"server"}', {
         status: 500,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })
     }) as typeof fetch,
     retry: {
@@ -1021,7 +1049,7 @@ it('ends a slow shouldRetry hook at the request deadline', async () => {
     fetch: (async () =>
       new Response('{"error":"server"}', {
         status: 500,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })) as typeof fetch,
     retry: {
       maxRetries: 1,
@@ -1050,7 +1078,7 @@ it('ends an onRetry hook that never settles at the request deadline', async () =
     fetch: (async () =>
       new Response('{"error":"server"}', {
         status: 500,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })) as typeof fetch,
     retry: {
       maxRetries: 1,
@@ -1076,7 +1104,7 @@ it('preserves the caller reason when aborting during the backoff window', async 
       callCount += 1
       return new Response('{"error":"server"}', {
         status: 500,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })
     }) as typeof fetch,
     retry: {
@@ -1130,7 +1158,7 @@ describe('pre-parse retry decisions', () => {
         readsAtFetch.push(reads)
         return new Response(countingBody(), {
           status: 500,
-          headers: { 'content-type': 'application/json' },
+          headers: jsonHeaders,
         })
       }) as typeof fetch,
       retry: { maxRetries: 1, retryDelay: 1, retryStatusCodes: [500] },
@@ -1181,7 +1209,7 @@ describe('pre-parse retry decisions', () => {
         }
         return new Response('{"ok":true}', {
           status: 200,
-          headers: { 'content-type': 'application/json' },
+          headers: jsonHeaders,
         })
       }) as typeof fetch,
       retry: {
@@ -1209,7 +1237,7 @@ describe('pre-parse retry decisions', () => {
       fetch: (async () =>
         new Response('{"error":"server"}', {
           status: 500,
-          headers: { 'content-type': 'application/json' },
+          headers: jsonHeaders,
         })) as typeof fetch,
       retry: {
         maxRetries: 1,
@@ -1237,7 +1265,7 @@ describe('pre-parse retry decisions', () => {
       fetch: (async () =>
         new Response('{"error":"server"}', {
           status: 500,
-          headers: { 'content-type': 'application/json' },
+          headers: jsonHeaders,
         })) as typeof fetch,
       retry: {
         maxRetries: 1,
@@ -1267,11 +1295,11 @@ describe('pre-parse retry decisions', () => {
         return callCount === 1
           ? new Response('{"error":"server"}', {
               status: 500,
-              headers: { 'content-type': 'application/json' },
+              headers: jsonHeaders,
             })
           : new Response('{"ok":true}', {
               status: 200,
-              headers: { 'content-type': 'application/json' },
+              headers: jsonHeaders,
             })
       }) as typeof fetch,
       onResponseMiddleware: seen => {
@@ -1317,7 +1345,7 @@ it('stops retrying when a Retry-After HTTP date exceeds the max retry delay', as
 
       return new Response('{"success":true}', {
         status: 200,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })
     }) as typeof fetch,
     retry: {
@@ -1359,7 +1387,7 @@ it('retries immediately when a Retry-After HTTP date is in the past', async () =
 
       return new Response('{"success":true}', {
         status: 200,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })
     }) as typeof fetch,
     retry: {
@@ -1389,7 +1417,7 @@ it('applies equal jitter with the spied random value', async () => {
       fetch: (async () =>
         new Response('{"error":"server"}', {
           status: 500,
-          headers: { 'content-type': 'application/json' },
+          headers: jsonHeaders,
         })) as typeof fetch,
       retry: {
         maxRetries: 1,
@@ -1421,7 +1449,7 @@ it('applies a custom jitter function to the backoff delay', async () => {
     fetch: (async () =>
       new Response('{"error":"server"}', {
         status: 500,
-        headers: { 'content-type': 'application/json' },
+        headers: jsonHeaders,
       })) as typeof fetch,
     retry: {
       maxRetries: 1,

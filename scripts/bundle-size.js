@@ -9,8 +9,10 @@ const scriptDir = dirname(fileURLToPath(import.meta.url))
 const repoRoot = resolve(scriptDir, '..')
 const distDir = resolve(repoRoot, 'dist')
 // The required load carries the branded error classes, guards, and validation
-// that run on every request; the hardening series grew it from 6.3 KB to ~10 KB,
-// so the limit tracks the feature set rather than a fixed marketing number.
+// that run on every request. The hardening series first grew it from 6.3 KB
+// to ~10 KB; minification and the new lazy contract chunk then brought it to
+// ~8.5 KB (the retry chunk was already lazy before that growth). The limit
+// tracks the feature set with growth headroom, not a fixed marketing number.
 const requiredLoadLimit = 11 * 1024
 
 function getFileSize(filePath) {
@@ -49,8 +51,11 @@ function findStaticImports(filePath) {
   }
 
   if (extension === '.cjs') {
+    // Minified CJS packs several requires into one declarator list:
+    // const e=require("./a.cjs"),t=require("./b.cjs") - every position needs
+    // its own match or later chunks drop out of the required-load walk.
     for (const match of source.matchAll(
-      /(?:^|[;,\n]\s*)(?:const|let|var)\s+[^=]+=\s*require\(["'](\.\/[^"']+)["']\)/g
+      /(?:^|[,;\n])\s*(?:const\s+|let\s+|var\s+)?[A-Za-z_$][\w$]*\s*=\s*require\(["'](\.\/[^"']+)["']\)/g
     )) {
       imports.push(match[1])
     }
@@ -119,13 +124,13 @@ function findEntryFiles() {
     .filter(filePath => existsSync(filePath))
 }
 
-function findOptionalRetryFiles() {
+function findOptionalLazyChunks() {
   if (!existsSync(distDir)) {
     return []
   }
 
   return readdirSync(distDir)
-    .filter(fileName => /^retry-.*\.(mjs|js|cjs)$/.test(fileName))
+    .filter(fileName => /^(retry|contract)-.*\.(mjs|js|cjs)$/.test(fileName))
     .map(fileName => resolve(distDir, fileName))
     .sort()
 }
@@ -160,8 +165,8 @@ function analyzeBundle() {
     }
   })
 
-  const optionalRetryFiles = findOptionalRetryFiles()
-  const optionalRetrySize = summarizeFiles(optionalRetryFiles)
+  const optionalLazyChunks = findOptionalLazyChunks()
+  const optionalLazySize = summarizeFiles(optionalLazyChunks)
 
   console.log('Required initial load')
   console.log('+--------+-------------+-------------+-------------+')
@@ -200,11 +205,11 @@ function analyzeBundle() {
     }
   }
 
-  console.log('\nOptional retry chunks:')
-  if (optionalRetryFiles.length === 0) {
+  console.log('\nOptional lazy chunks (retry, contract):')
+  if (optionalLazyChunks.length === 0) {
     console.log('   none')
   } else {
-    for (const filePath of optionalRetryFiles) {
+    for (const filePath of optionalLazyChunks) {
       const sizes = getFileSize(filePath)
       console.log(
         `   - ${relativeDistPath(filePath)} (${formatBytes(
@@ -213,8 +218,8 @@ function analyzeBundle() {
       )
     }
     console.log(
-      `   Total optional retry bytes: ${formatBytes(
-        optionalRetrySize.gzippedSize
+      `   Total optional lazy bytes: ${formatBytes(
+        optionalLazySize.gzippedSize
       )} gzip`
     )
   }
@@ -234,8 +239,13 @@ function analyzeBundle() {
     process.exitCode = 1
   }
 
-  console.log('\nComparison:')
-  console.log('   Ky: ~2.8KB gzipped')
+  // Comparison figures cannot be recomputed here; method and provenance:
+  // ~/projects/meta/analysis/1000fetches-bundle-minify-research.md
+  // (each library bundled through one esbuild --minify pipeline, gzip measured).
+  console.log(
+    '\nComparison (bundled + minified through one esbuild pipeline, measured 2026-10):'
+  )
+  console.log('   ky 2.2.0: ~10.7KB gzipped')
   console.log('   Axios: ~13KB gzipped')
   console.log(
     `   1000fetches required load: ${formatBytes(largestRequired)} gzipped`

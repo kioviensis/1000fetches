@@ -33,6 +33,9 @@ export default defineConfig(({ mode }) => {
         preserveEntrySignatures: 'strict',
         external: ['zod', 'valibot', 'arktype'],
         output: {
+          // Vite 8 ships lib-mode ESM pretty-printed (compress+mangle, codegen
+          // off); this gives ESM the same full minification CJS already gets.
+          minify: { compress: true, mangle: true, codegen: true },
           globals: {
             zod: 'zod',
             valibot: 'valibot',

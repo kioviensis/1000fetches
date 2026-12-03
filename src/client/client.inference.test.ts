@@ -18,7 +18,6 @@ it('should infer User type from schema on all HTTP methods', async () => {
     timeout: 1_000,
   })
 
-  // GET request
   const getResponse = await client
     .get('/users/:id', {
       pathParams: { id: 1 },
@@ -28,14 +27,12 @@ it('should infer User type from schema on all HTTP methods', async () => {
     ResponseType<z.infer<typeof userSchema>>
   >()
 
-  // POST request
   const newUser = { name: 'Alice', email: 'alice@example.com' }
   const postResponse = await client.post('/users', newUser).contract(userSchema)
   expectTypeOf(postResponse).toEqualTypeOf<
     ResponseType<z.infer<typeof userSchema>>
   >()
 
-  // PUT request
   const updatedUser = { name: 'Updated John', email: 'john@example.com' }
   const putResponse = await client
     .put('/users/:id', updatedUser, {
@@ -46,7 +43,6 @@ it('should infer User type from schema on all HTTP methods', async () => {
     ResponseType<z.infer<typeof userSchema>>
   >()
 
-  // PATCH request
   const partialUpdate = { name: 'John Updated' }
   const patchResponse = await client
     .patch('/users/:id', partialUpdate, {
@@ -57,7 +53,6 @@ it('should infer User type from schema on all HTTP methods', async () => {
     ResponseType<z.infer<typeof userSchema>>
   >()
 
-  // DELETE request
   const deleteResponseSchema = z.object({ success: z.boolean() })
   const deleteResponse = await client
     .delete('/users/:id', {

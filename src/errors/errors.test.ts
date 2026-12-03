@@ -20,6 +20,7 @@ import {
   isAbortError,
   isAsyncSchemaValidationError,
   isContractValidationError,
+  isClientError,
   isHttpError,
   isInvalidBaseUrlError,
   isInvalidContractError,
@@ -537,4 +538,20 @@ it('InvalidBaseUrlError creates error with clean message and base URL', () => {
   expect(error.message).toBe('URL must be absolute\nBase URL: relative/path')
   expect(error.baseUrl).toBe('relative/path')
   expect(error.name).toBe('InvalidBaseUrlError')
+})
+
+it('guards return false for a hostile brand getter instead of throwing', () => {
+  const hostile = new Proxy(
+    {},
+    {
+      get() {
+        throw new Error('boom')
+      },
+    }
+  )
+
+  expect(() => isHttpError(hostile)).not.toThrow()
+  expect(isHttpError(hostile)).toBe(false)
+  expect(() => isClientError(hostile)).not.toThrow()
+  expect(isClientError(hostile)).toBe(false)
 })

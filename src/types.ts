@@ -5,11 +5,9 @@ export type RetryJitter =
   'none' | 'full' | 'equal' | ((delay: number, retryCount: number) => number)
 
 export interface RetryContext {
-  /** The error that may trigger a retry */
   error: Error
   /** Zero-based retry count for the failed attempt */
   retryCount: number
-  /** HTTP method used for the request */
   method: HttpMethod
   /** Final request URL after base URL, path params, middleware, and query params */
   url: string
@@ -20,7 +18,6 @@ export interface RetryContext {
 export interface RetryEvent extends RetryContext {
   /** One-based attempt number that will run after the delay */
   nextAttempt: number
-  /** Delay before the next attempt in milliseconds */
   delay: number
 }
 
@@ -47,7 +44,6 @@ export interface RetryOptions {
   respectRetryAfter?: boolean
   /** Called before waiting for the next retry attempt */
   onRetry?: (event: RetryEvent) => void | Promise<void>
-  /** Custom function to determine if a request should be retried */
   shouldRetry?: (
     error: Error,
     retryCount: number,
@@ -99,7 +95,6 @@ export interface HttpRequestOptions<
   TParams extends RequestParamsType = RequestParamsType,
 > extends Omit<RequestOptions<TBody>, 'params'> {
   method?: HttpMethod
-  /** Query parameters */
   params?: TParams
 }
 
@@ -206,23 +201,13 @@ export type ContractableResponse<T> = ExtractableResponse<T> & {
   ): ExtractableResponse<InferContractSuccess<C>>
 }
 
-/**
- * Request context that can be modified by onRequest hook
- */
 export interface RequestContext<TBody = unknown> {
-  /** The URL to send the request to */
   url: string
-  /** The HTTP method (GET, POST, etc.) */
   method: HttpMethod
-  /** Query parameters to append to the URL */
   params?: RequestParamsType
-  /** Headers to send with the request */
   headers: Headers
-  /** Request body */
   body?: TBody
-  /** AbortSignal for request cancellation */
   signal?: AbortSignal
-  /** Fetch options */
   fetchOptions: FetchOptions
 }
 

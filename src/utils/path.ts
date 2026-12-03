@@ -1,21 +1,14 @@
 import { PathParameterError } from '../errors'
 
-/**
- * Strips host and optional port from URL, keeping only the path
- */
 type StripHost<T extends string> = T extends `${infer _Host}/${infer Path}`
   ? `/${Path}`
   : T
 
-/**
- * Strips protocol and host from full URLs, keeping bare relative paths intact.
- */
 type StripUrlOrigin<T extends string> = T extends `${string}://${infer After}`
   ? StripHost<After>
   : T
 
 /**
- * Strips query string from path (e.g., "/users?x=1" -> "/users")
  * Only strips ? that comes after the path, not ? that's part of path parameters
  */
 type StripQuery<T extends string> = T extends `${infer Path}?${infer Query}`
@@ -23,31 +16,22 @@ type StripQuery<T extends string> = T extends `${infer Path}?${infer Query}`
       | `${string}=${string}`
       | `${string}&${string}`
       | `${string}=${string}&${string}`
-    ? Path // Contains query parameters (has = or &)
+    ? Path
     : Query extends `/${string}`
       ? T // It's another path segment, not a query
       : Query extends ``
         ? T // It's an optional param marker (?)
-        : Path // Plain query params like ?param
+        : Path
   : T
 
-/**
- * Normalizes URL to path only, stripping protocol, host, port, and query
- */
 type NormalizePath<T extends string> = StripQuery<StripUrlOrigin<T>>
 
-/**
- * Removes optional suffix from param name (e.g., ":id?" -> "id", ":id" -> "id")
- */
 type CleanParamName<S extends string> = S extends `:${infer Name}?`
   ? Name
   : S extends `:${infer Name}`
     ? Name
     : S
 
-/**
- * Extracts required path parameters from a route
- */
 type ExtractRequiredRouteParams<T extends string> =
   NormalizePath<T> extends `${infer _Before}:${infer AfterColon}`
     ? AfterColon extends `${infer Param}/${infer Rest}`
@@ -59,9 +43,6 @@ type ExtractRequiredRouteParams<T extends string> =
         : CleanParamName<`:${AfterColon}`>
     : never
 
-/**
- * Extracts optional path parameters from a route
- */
 type ExtractOptionalRouteParams<T extends string> =
   NormalizePath<T> extends `${infer _Before}:${infer AfterColon}`
     ? AfterColon extends `${infer Param}/${infer Rest}`
@@ -103,9 +84,6 @@ type HasPathParams<T extends string> = [ExtractRouteParams<T>] extends [never]
 
 type Simplify<T> = { [K in keyof T]: T[K] }
 
-/**
- * PathParams type - extracts parameter names and their types
- */
 export type PathParams<Path extends string> = [
   AssertSupportedPath<Path>,
 ] extends [never]
@@ -118,9 +96,6 @@ export type PathParams<Path extends string> = [
       }
     >
 
-/**
- * RequirePathParams enforces pathParams when needed
- */
 export type RequirePathParams<Path extends string, T> = [
   AssertSupportedPath<Path>,
 ] extends [never]
@@ -132,7 +107,6 @@ export type RequirePathParams<Path extends string, T> = [
       : T
 
 /**
- * Interpolates parameters into a URL template
  * Similar to React Router's generatePath function
  *
  * @example
@@ -162,7 +136,6 @@ export function generatePath(
     (_match, prefix: string, paramName: string, optionalMarker?: string) => {
       const isOptional = optionalMarker === '?'
 
-      // Validate parameter name
       if (!/^[a-zA-Z0-9_]+$/.test(paramName)) {
         throw new PathParameterError(
           `Invalid path parameter name: "${paramName}"`,

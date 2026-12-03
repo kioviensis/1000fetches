@@ -1,10 +1,5 @@
 import type { HttpClientConfig } from '../core'
 import { createHttpRequest } from '../core'
-import {
-  createContractRequestOptions,
-  validateResponseContractShape,
-  validateResponsePromiseWithContract,
-} from '../contract'
 import { InvalidContractError } from '../errors'
 import { assertValidTimeout } from '../request/abort'
 import { validateAndNormalizeBaseUrl } from '../request/url'
@@ -82,9 +77,6 @@ function createExtractableResponse<T>(
   return extractable
 }
 
-/**
- * Creates a chainable response that allows adding contract validation and extracting data
- */
 function createContractableResponse<
   Path extends string,
   TResponse,
@@ -98,7 +90,7 @@ function createContractableResponse<
   schemaValidator: SchemaValidator
 ): ContractableResponse<TResponse> {
   let transportPromise: Promise<ResponseType<unknown>> | undefined
-  let baseStartError: unknown
+  let pendingContractTransport: Promise<ResponseType<unknown>> | undefined
 
   const startTransport = (
     requestOptions: HttpRequestOptions<TBody, TParams>
@@ -113,8 +105,11 @@ function createContractableResponse<
   const basePromise = new Promise<ResponseType<TResponse>>(
     (resolve, reject) => {
       queueMicrotask(() => {
-        if (baseStartError !== undefined) {
-          reject(baseStartError)
+        if (pendingContractTransport !== undefined) {
+          pendingContractTransport.then(
+            response => resolve(response as ResponseType<TResponse>),
+            reject
+          )
           return
         }
 
@@ -135,42 +130,55 @@ function createContractableResponse<
   baseResponse.contract = <C extends ResponseContract>(
     contract: C
   ): ExtractableResponse<InferContractSuccess<C>> => {
-    try {
-      validateResponseContractShape(contract)
-      baseStartError = undefined
-
-      if (transportPromise !== undefined) {
-        throw new InvalidContractError(
-          'Cannot attach a response contract after the request has started',
-          contract
-        )
-      }
-
-      const contractOptions = createContractRequestOptions(options, contract)
-      const responsePromise = startTransport(contractOptions)
-
+    if (pendingContractTransport !== undefined) {
       return createExtractableResponse(
-        validateResponsePromiseWithContract(
-          contract,
-          responsePromise,
-          schemaValidator
+        Promise.reject(
+          new InvalidContractError(
+            'Only one response contract may be attached per request',
+            contract
+          )
         )
       )
-    } catch (error) {
-      if (transportPromise === undefined) {
-        baseStartError = error
-      }
-
-      return createExtractableResponse(Promise.reject(error))
     }
+
+    if (transportPromise !== undefined) {
+      return createExtractableResponse(
+        Promise.reject(
+          new InvalidContractError(
+            'Cannot attach a response contract after the request has started',
+            contract
+          )
+        )
+      )
+    }
+
+    // Contract validation loads on first use: the transport must not start
+    // before the contract module has patched the request options, so the
+    // module load gates startTransport and the base promise mirrors it.
+    const ready = import('../contract').then(contractModule => {
+      contractModule.validateResponseContractShape(contract)
+      return contractModule
+    })
+    const contractTransport = ready.then(contractModule =>
+      startTransport(
+        contractModule.createContractRequestOptions(options, contract)
+      )
+    )
+    pendingContractTransport = contractTransport
+    const validated = ready.then(contractModule =>
+      contractModule.validateResponsePromiseWithContract(
+        contract,
+        contractTransport,
+        schemaValidator
+      )
+    )
+
+    return createExtractableResponse(validated)
   }
 
   return baseResponse
 }
 
-/**
- * Creates a complete HTTP client with method builders
- */
 export function createHttpClient<TSerializedBody = unknown>(
   config: HttpClientConfig<TSerializedBody> = {}
 ) {
@@ -296,9 +304,6 @@ export function createHttpClient<TSerializedBody = unknown>(
         schemaValidator
       ),
 
-    /**
-     * Generic request method for custom HTTP methods and full control
-     */
     request: <
       Path extends string = string,
       TBody extends TSerializedBody = TSerializedBody,

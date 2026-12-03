@@ -184,7 +184,7 @@ const api = createHttpClient({
 
 ### Error Handling
 
-Every error class carries a `Symbol.for` brand, and the package exports guard predicates — `isHttpError`, `isNetworkError`, `isTimeoutError`, `isAbortError`, `isSerializationError`, `isSchemaValidationError`, `isContractValidationError`, `isInvalidContractError`, `isPathParameterError`, `isMiddlewareError`, `isInvalidSchemaError`, `isAsyncSchemaValidationError`, `isInvalidBaseUrlError`, and `isInvalidTimeoutError` — plus one umbrella guard, `isClientError`, that matches every library error including future classes. Prefer the guards over `instanceof`: they also work in mixed CJS/ESM installs where `instanceof` fails.
+Every error class carries a `Symbol.for` brand, and the package exports guard predicates — `isHttpError`, `isNetworkError`, `isTimeoutError`, `isAbortError`, `isSerializationError`, `isSchemaValidationError`, `isContractValidationError`, `isInvalidContractError`, `isPathParameterError`, `isMiddlewareError`, `isInvalidSchemaError`, `isAsyncSchemaValidationError`, `isInvalidBaseUrlError`, `isInvalidTimeoutError`, and `isInvalidRetryConfigError` — plus one umbrella guard, `isClientError`, that matches every library error including future classes. Prefer the guards over `instanceof`: they also work in mixed CJS/ESM installs where `instanceof` fails.
 
 ```ts
 import {
@@ -319,7 +319,7 @@ const meta = await api.head('/users/:id', {
 
 ### <samp>Retry Options</samp>
 
-Retries are disabled unless you set client `retry`, request `retry: true`, or request retry settings. The built-in policy retries idempotent methods by default (`GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE`), honors `Retry-After`, supports jitter, and never retries one-shot `ReadableStream` request bodies. A `Retry-After` longer than `maxRetryDelay` stops the retry chain instead of retrying early with a clamped delay. When a `timeout` is set, one deadline covers the whole chain — all attempts, backoff sleeps, and response middleware.
+Retries are disabled unless you set client `retry`, request `retry: true`, or request retry settings. The built-in policy retries idempotent methods by default (`GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE`), honors `Retry-After`, supports jitter, and never retries one-shot `ReadableStream` request bodies. A `Retry-After` longer than `maxRetryDelay` stops the retry chain instead of retrying early with a clamped delay. When a `timeout` is set, one deadline covers the whole chain — all attempts, backoff sleeps, and response middleware. Invalid retry settings (`maxRetries: -1`, `retryDelay: NaN`, fractional counts) reject with `InvalidRetryConfigError` when the request executes — unlike `timeout`, retry config is validated per request, not at client creation.
 
 With the default policy (no custom `shouldRetry`, no `onRetry`, no response middleware), retryable failure bodies are not parsed or read at all — only cancelled — so large error payloads cost nothing on the retry path. The final failure is always read and parsed, or its parse failure is reported through `parseError`; its body stays available on `HttpError.response`. Custom hooks and middleware always see fully parsed errors.
 
@@ -375,7 +375,7 @@ keeps the body buffered in memory. For very large responses, read or cancel
 
 ### <samp>Response Contracts</samp>
 
-The library provides a chainable API for response contracts:
+The library provides a chainable API for response contracts. Contract validation code loads on first use — clients that never call `.contract()` never download it (ESM and direct Node consumers; a bundler consuming the CJS build may inline the chunk):
 
 ```ts
 // Without contract

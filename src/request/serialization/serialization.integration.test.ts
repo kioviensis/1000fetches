@@ -213,7 +213,6 @@ describe('Custom Params Serializer', () => {
   it('falls back to default URLSearchParams serialization when no custom serializer', async () => {
     const api = createHttpClient({
       baseUrl: 'https://api.example.com',
-      // No custom serializer
     })
 
     const testParams = { search: 'test', page: 1 }
@@ -379,7 +378,6 @@ describe('Custom Fetch Implementation', () => {
   it('falls back to native fetch when no custom implementation provided', async () => {
     const api = createHttpClient({
       baseUrl: 'https://api.example.com',
-      // No custom fetch - should use native fetch
     })
 
     const mockHandler = vi.fn().mockImplementation(async () => {

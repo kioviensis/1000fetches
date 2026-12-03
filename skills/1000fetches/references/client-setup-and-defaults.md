@@ -13,6 +13,8 @@ export const api = createHttpClient({
 
 `timeout` is validated at creation and per call: non-number, non-finite, negative, and values above `2147483647` throw `InvalidTimeoutError`. `timeout: 0` means no deadline; an omitted timeout defaults to `30000` ms.
 
+The method builders cover `get`, `post`, `put`, `patch`, `delete`, and `head`; `head()` responses resolve with `data: undefined` — read metadata from `status` and `rawHeaders`.
+
 ## Dynamic Defaults
 
 Use `defaults` for values that should be resolved per request without mutating the final request context. The callback receives `path`, `resolvedPath`, `method`, `params`, `pathParams`, `body`, `hasBody`, a readonly `requestOptions` snapshot, and static client fields such as `baseUrl`, `headers`, `timeout`, and `retry`.

@@ -79,10 +79,8 @@ const withRequestContext = (
   message: string,
   context?: { method?: string; url?: string }
 ): string =>
-  context?.method !== undefined || context?.url !== undefined
-    ? `${message}\nRequest: ${context?.method ?? 'UNKNOWN'} ${
-        context?.url ?? ''
-      }`
+  context?.url !== undefined
+    ? `${message}\nRequest: ${context?.method ?? 'UNKNOWN'} ${context.url}`
     : message
 
 export class NetworkError extends Error implements HttpClientError {
@@ -431,8 +429,14 @@ export type ClientError =
   | InvalidTimeoutError
   | InvalidRetryConfigError
 
-const brandOf = (error: object): unknown =>
-  (error as { [errorBrand]?: unknown })[errorBrand]
+const brandOf = (error: object): unknown => {
+  // A hostile brand getter or has-trap must not break error classification.
+  try {
+    return (error as { [errorBrand]?: unknown })[errorBrand]
+  } catch {
+    return undefined
+  }
+}
 
 const makeErrorGuard =
   <T>(...kinds: readonly string[]) =>
@@ -445,7 +449,7 @@ export function isClientError(error: unknown): error is ClientError {
   return (
     typeof error === 'object' &&
     error !== null &&
-    typeof (error as { [errorBrand]?: unknown })[errorBrand] === 'string'
+    typeof brandOf(error) === 'string'
   )
 }
 

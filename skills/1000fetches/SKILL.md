@@ -9,7 +9,7 @@ Use this skill to write or modify TypeScript code that uses `1000fetches`, and t
 
 ## Workflow
 
-1. Prefer `createHttpClient` and the method API: `get`, `post`, `put`, `patch`, `delete`, and `request`.
+1. Prefer `createHttpClient` and the method API: `get`, `post`, `put`, `patch`, `delete`, `head`, and `request`.
 2. Use path params instead of string interpolation for templated paths.
 3. Use `.contract()` at network boundaries when response shape matters; finish with `.data()` or `.void()` when the caller does not need the full response.
 4. Use dynamic `defaults` for auth and request-shaped defaults.
