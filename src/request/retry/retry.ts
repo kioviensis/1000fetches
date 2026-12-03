@@ -119,7 +119,7 @@ export function calculateRetryDelay(
   attempt: number,
   retryConfig: RetryPolicy | undefined,
   error: Error
-): number {
+): number | undefined {
   if (!retryConfig) return 0
 
   const retryAfterDelay = retryConfig.respectRetryAfter
@@ -127,7 +127,10 @@ export function calculateRetryDelay(
     : undefined
 
   if (retryAfterDelay !== undefined) {
-    return Math.min(retryAfterDelay, retryConfig.maxRetryDelay)
+    if (retryAfterDelay > retryConfig.maxRetryDelay) {
+      return undefined
+    }
+    return retryAfterDelay
   }
 
   const delay =

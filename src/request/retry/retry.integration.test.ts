@@ -657,10 +657,9 @@ it('cancels the response body of a failed attempt before the backoff', async () 
       controller.enqueue(new TextEncoder().encode('{"error":"server"}'))
       controller.close()
     },
-    cancel: () => {
-      events.push('cancel-failed-attempt-body')
-    },
   })
+
+  let firstResponse: Response | undefined
 
   const retryClient = createHttpClient({
     baseUrl: 'https://api.example.com',
@@ -668,11 +667,21 @@ it('cancels the response body of a failed attempt before the backoff', async () 
       callCount += 1
 
       if (callCount === 1) {
-        return new Response(failedAttemptBody, {
+        firstResponse = new Response(failedAttemptBody, {
           status: 500,
           headers: { 'content-type': 'application/json' },
         })
+        return firstResponse
       }
+
+      if (!firstResponse) {
+        throw new Error('first response missing')
+      }
+
+      const reader = firstResponse.body!.getReader()
+      const chunk = await reader.read()
+      reader.releaseLock()
+      events.push(chunk.done ? 'cancel-failed-attempt-body' : 'body-still-open')
 
       events.push(`fetch-${callCount}`)
       return new Response('{"success":true}', {

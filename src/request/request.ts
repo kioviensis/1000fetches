@@ -58,146 +58,159 @@ export async function executeHttpRequestWithRetry<TResponse>({
   const bodyReplayable = isReplayableBody(baseRequestInit.body)
   let lastError: Error | undefined
 
-  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
-    const controller = new AbortController()
-    let didTimeout = false
-    let timeoutId: ReturnType<typeof setTimeout> | undefined
-    if (timeout > 0) {
-      timeoutId = setTimeout(() => {
-        didTimeout = true
-        controller.abort()
-      }, timeout)
-    }
-
-    const { signal: finalSignal, cleanup: cleanupSignal } =
-      createCombinedSignal(signal, controller.signal)
-    const stopDeadline = () => {
-      if (timeoutId !== undefined) {
-        clearTimeout(timeoutId)
-        timeoutId = undefined
-      }
-    }
-    const handleCallerAbort = () => {
-      if (timeoutId !== undefined) {
-        clearTimeout(timeoutId)
-      }
-    }
-    signal?.addEventListener('abort', handleCallerAbort, { once: true })
-    let attemptCleanedUp = false
-    const cleanupAttempt = () => {
-      if (attemptCleanedUp) {
-        return
-      }
-
-      attemptCleanedUp = true
-      if (timeoutId !== undefined) {
-        clearTimeout(timeoutId)
-      }
-      signal?.removeEventListener('abort', handleCallerAbort)
-      cleanupSignal()
-    }
-
-    try {
-      if (isSignalAborted(finalSignal)) {
-        throw createPreAbortedRequestError(readSignalReason(finalSignal))
-      }
-
-      const requestInit: ExtendedRequestInit = {
-        ...baseRequestInit,
-        signal: finalSignal,
-      }
-
-      const response = await raceAbortSignal(
-        fetchWithNetworkError(fetchImplementation, url, requestInit),
-        finalSignal,
-        settled => {
-          if (settled instanceof Response) {
-            void settled.body?.cancel().catch(() => undefined)
-          }
-        }
-      )
-
-      const responseData = await processResponse<TResponse>(response, {
-        responseType,
-        method,
-        url,
-        tolerateParseError: !isExpectedStatus(response.status),
-        signal: finalSignal,
-      })
-
-      const transportStatus = response.status
-      const transportStatusText = response.statusText
-
-      stopDeadline()
-
-      const finalResponse = await applyResponseMiddleware({
-        onResponseMiddleware,
-        response: responseData,
-        url,
-        method,
-        signal: finalSignal,
-      })
-
-      if (!isExpectedStatus(transportStatus)) {
-        throw createHttpError(
-          {
-            ...finalResponse,
-            status: transportStatus,
-            statusText: transportStatusText,
-          },
-          responseData.parseError
-        )
-      }
-
-      return finalResponse
-    } catch (error) {
-      lastError = normalizeExecutionError(error, {
-        didTimeout,
-        finalSignal,
-        method,
-        timeout,
-        url,
-      })
-
-      if (
-        attempt >= maxRetries ||
-        !retryHelpers ||
-        !(await retryHelpers.shouldRetry(
-          lastError,
-          attempt,
-          mergedRetryOptions,
-          {
-            bodyReplayable,
-            method,
-            url,
-          }
-        ))
-      ) {
-        throw lastError
-      }
-
-      const delay = retryHelpers.calculateRetryDelay(
-        attempt,
-        mergedRetryOptions,
-        lastError
-      )
-      await retryHelpers.notifyRetry(mergedRetryOptions, {
-        bodyReplayable,
-        delay,
-        error: lastError,
-        method,
-        nextAttempt: attempt + 1,
-        retryCount: attempt,
-        url,
-      })
-      cleanupAttempt()
-      await sleep(delay, signal)
-    } finally {
-      cleanupAttempt()
-    }
+  const chainController = new AbortController()
+  let didTimeout = false
+  let chainTimeoutId: ReturnType<typeof setTimeout> | undefined
+  if (timeout > 0) {
+    chainTimeoutId = setTimeout(() => {
+      didTimeout = true
+      chainController.abort()
+    }, timeout)
   }
 
-  throw new Error('Retry loop terminated unexpectedly')
+  const handleCallerAbort = () => {
+    if (chainTimeoutId !== undefined) {
+      clearTimeout(chainTimeoutId)
+      chainTimeoutId = undefined
+    }
+    chainController.abort(readSignalReason(signal))
+  }
+  signal?.addEventListener('abort', handleCallerAbort, { once: true })
+
+  const cleanupChain = () => {
+    if (chainTimeoutId !== undefined) {
+      clearTimeout(chainTimeoutId)
+      chainTimeoutId = undefined
+    }
+    signal?.removeEventListener('abort', handleCallerAbort)
+  }
+
+  try {
+    for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+      let response: Response | undefined
+      const { signal: finalSignal, cleanup: cleanupSignal } =
+        createCombinedSignal(signal, chainController.signal)
+
+      try {
+        if (isSignalAborted(finalSignal)) {
+          throw createPreAbortedRequestError(readSignalReason(finalSignal))
+        }
+
+        const requestInit: ExtendedRequestInit = {
+          ...baseRequestInit,
+          signal: finalSignal,
+        }
+
+        response = await raceAbortSignal(
+          fetchWithNetworkError(fetchImplementation, url, requestInit),
+          finalSignal,
+          settled => {
+            if (settled instanceof Response) {
+              void settled.body?.cancel().catch(() => undefined)
+            }
+          }
+        )
+
+        const responseData = await processResponse<TResponse>(response, {
+          responseType,
+          method,
+          url,
+          tolerateParseError: !isExpectedStatus(response.status),
+          signal: finalSignal,
+        })
+
+        const transportStatus = response.status
+        const transportStatusText = response.statusText
+
+        const finalResponse = await applyResponseMiddleware({
+          onResponseMiddleware,
+          response: responseData,
+          url,
+          method,
+          signal,
+        })
+
+        if (!isExpectedStatus(transportStatus)) {
+          throw createHttpError(
+            {
+              ...finalResponse,
+              status: transportStatus,
+              statusText: transportStatusText,
+            },
+            responseData.parseError
+          )
+        }
+
+        return finalResponse
+      } catch (error) {
+        lastError = normalizeExecutionError(error, {
+          didTimeout,
+          finalSignal,
+          method,
+          timeout,
+          url,
+        })
+
+        if (attempt >= maxRetries || !retryHelpers) {
+          throw lastError
+        }
+
+        let retryDecision = false
+        try {
+          retryDecision = await retryHelpers.shouldRetry(
+            lastError,
+            attempt,
+            mergedRetryOptions,
+            {
+              bodyReplayable,
+              method,
+              url,
+            }
+          )
+        } catch {
+          retryDecision = false
+        }
+
+        if (!retryDecision) {
+          throw lastError
+        }
+
+        const delay = retryHelpers.calculateRetryDelay(
+          attempt,
+          mergedRetryOptions,
+          lastError
+        )
+        if (delay === undefined) {
+          throw lastError
+        }
+
+        void response?.body?.cancel().catch(() => undefined)
+
+        try {
+          await retryHelpers.notifyRetry(mergedRetryOptions, {
+            bodyReplayable,
+            delay,
+            error: lastError,
+            method,
+            nextAttempt: attempt + 1,
+            retryCount: attempt,
+            url,
+          })
+        } catch {
+          // onRetry is an observer: its failure must not break the chain
+        }
+
+        cleanupSignal()
+        await sleep(delay, chainController.signal)
+      } finally {
+        cleanupSignal()
+      }
+    }
+
+    throw new Error('Retry loop terminated unexpectedly')
+  } finally {
+    cleanupChain()
+  }
 }
 
 function shouldLoadRetryPolicy(
