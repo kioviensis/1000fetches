@@ -25,7 +25,12 @@ import {
   createRequestInit,
   resolveRequestOptions,
 } from './request/options'
-import { assertRequestUrlSupported, constructUrl } from './request/url'
+import {
+  assertRequestUrlSupported,
+  constructUrl,
+  isAbsoluteUrl,
+} from './request/url'
+import { InvalidBaseUrlError } from './errors'
 import {
   applyRequestMiddleware,
   type RequestMiddleware,
@@ -168,10 +173,7 @@ export function createHttpRequest<TSerializedBody = unknown>(
           })
         : undefined
 
-      const resolvedUrl = baseUrl
-        ? constructUrl(baseUrl, resolvedPath)
-        : resolvedPath
-      errorContext.url = resolvedUrl
+      errorContext.url = resolvedPath
 
       const resolvedOptions = resolveRequestOptions({
         defaultHeaders,
@@ -180,7 +182,7 @@ export function createHttpRequest<TSerializedBody = unknown>(
         options,
       })
       const baseRequestContext: RequestContext<TBody> = {
-        url: resolvedUrl,
+        url: resolvedPath,
         method,
         params: resolvedOptions.params,
         headers: resolvedOptions.headers,
@@ -195,6 +197,22 @@ export function createHttpRequest<TSerializedBody = unknown>(
             signal: options.signal,
           })
         : baseRequestContext
+
+      if (
+        requestHooks &&
+        requestContext.url !== resolvedPath &&
+        !requestContext.url.startsWith('/') &&
+        !isAbsoluteUrl(requestContext.url)
+      ) {
+        throw new InvalidBaseUrlError(
+          `Request middleware must return an absolute URL or a path starting with "/". Received: "${requestContext.url}"`,
+          requestContext.url
+        )
+      }
+
+      requestContext.url = baseUrl
+        ? constructUrl(baseUrl, requestContext.url)
+        : requestContext.url
 
       requestContext.url = appendRequestQueryParams(
         requestContext.url,

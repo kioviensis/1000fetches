@@ -155,7 +155,9 @@ export function generatePath(
 ): string {
   validateSupportedOptionalPath(path, Object.keys(params))
 
-  return path.replace(
+  const { pathPart, suffix } = splitPathTemplate(path)
+
+  const interpolated = pathPart.replace(
     /(^|\/):([^/\s?#]+?)(\?)?(?=\/|$|[?#])/g,
     (_match, prefix: string, paramName: string, optionalMarker?: string) => {
       const isOptional = optionalMarker === '?'
@@ -170,8 +172,9 @@ export function generatePath(
         )
       }
 
-      // Get and validate parameter value
-      const paramValue = params[paramName]
+      const paramValue = Object.hasOwn(params, paramName)
+        ? params[paramName]
+        : undefined
 
       if (paramValue === undefined) {
         if (isOptional) {
@@ -186,9 +189,50 @@ export function generatePath(
         )
       }
 
+      if (typeof paramValue === 'number' && !Number.isFinite(paramValue)) {
+        throw new PathParameterError(
+          `Path parameter "${paramName}" must be a finite number`,
+          path,
+          [paramName],
+          Object.keys(params)
+        )
+      }
+
+      if (paramValue === '.' || paramValue === '..') {
+        throw new PathParameterError(
+          `Path parameter "${paramName}" must not be a dot segment`,
+          path,
+          [paramName],
+          Object.keys(params)
+        )
+      }
+
       return `${prefix}${encodeURIComponent(String(paramValue))}`
     }
   )
+
+  return interpolated + suffix
+}
+
+function splitPathTemplate(path: string): {
+  pathPart: string
+  suffix: string
+} {
+  for (let index = 0; index < path.length; index += 1) {
+    if (path[index] === '#') {
+      return { pathPart: path.slice(0, index), suffix: path.slice(index) }
+    }
+
+    if (path[index] !== '?') {
+      continue
+    }
+
+    if (!/(^|\/):([^/\s?#]+)$/.test(path.slice(0, index))) {
+      return { pathPart: path.slice(0, index), suffix: path.slice(index) }
+    }
+  }
+
+  return { pathPart: path, suffix: '' }
 }
 
 function validateSupportedOptionalPath(

@@ -1,3 +1,4 @@
+import { SerializationError } from '../../errors'
 import type { FetchOptions, RequestParamsType } from '../../types'
 
 export function mergeFetchOptions(
@@ -46,10 +47,12 @@ export function serializeQueryParams(params: RequestParamsType): string {
     if (Array.isArray(value)) {
       for (const item of value) {
         if (item !== undefined && item !== null) {
+          assertFiniteQueryValue(key, item)
           searchParams.append(key, serializeQueryValue(item))
         }
       }
     } else if (value !== undefined && value !== null) {
+      assertFiniteQueryValue(key, value)
       searchParams.append(
         key,
         serializeQueryValue(value as string | number | boolean | Date)
@@ -96,6 +99,14 @@ export function serializeRequestBody(body: unknown): {
 
 export function isReplayableBody(body: BodyInit | null | undefined): boolean {
   return !(body instanceof ReadableStream)
+}
+
+function assertFiniteQueryValue(key: string, value: unknown): void {
+  if (typeof value === 'number' && !Number.isFinite(value)) {
+    throw new SerializationError(
+      `Query parameter "${key}" must be a finite number`
+    )
+  }
 }
 
 function serializeQueryValue(value: string | number | boolean | Date): string {

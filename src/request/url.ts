@@ -5,6 +5,20 @@ export function validateAndNormalizeBaseUrl(baseUrl?: string): string {
     return ''
   }
 
+  if (baseUrl.includes('?') || baseUrl.includes('#')) {
+    throw new InvalidBaseUrlError(
+      `Invalid baseUrl: "${baseUrl}". Must not contain a query string or hash fragment.`,
+      baseUrl
+    )
+  }
+
+  if (baseUrl.startsWith('//')) {
+    throw new InvalidBaseUrlError(
+      `Invalid baseUrl: "${baseUrl}". Scheme-relative URLs are not supported.`,
+      baseUrl
+    )
+  }
+
   if (baseUrl.startsWith('/')) {
     return baseUrl.replace(/\/$/, '')
   }
@@ -22,6 +36,13 @@ export function validateAndNormalizeBaseUrl(baseUrl?: string): string {
 }
 
 export function constructUrl(baseUrl: string, requestUrl: string): string {
+  if (isSchemeRelativeOrSchemeOnly(requestUrl)) {
+    throw new InvalidBaseUrlError(
+      `Request URL "${requestUrl}" must not be scheme-relative or scheme-only.`,
+      requestUrl
+    )
+  }
+
   if (isAbsoluteUrl(requestUrl)) {
     return requestUrl
   }
@@ -52,6 +73,13 @@ export function assertRequestUrlSupported(
   url: string,
   usesNativeFetch: boolean
 ): void {
+  if (isSchemeRelativeOrSchemeOnly(url)) {
+    throw new InvalidBaseUrlError(
+      `Request URL "${url}" must not be scheme-relative or scheme-only.`,
+      url
+    )
+  }
+
   if (!usesNativeFetch || isAbsoluteUrl(url) || supportsRelativeRequestUrls()) {
     return
   }
@@ -148,7 +176,11 @@ function joinPathSegments(basePath: string, requestPath: string): string {
     : `${basePath}/${requestPath}`
 }
 
-function isAbsoluteUrl(url: string): boolean {
+function isSchemeRelativeOrSchemeOnly(url: string): boolean {
+  return url.startsWith('//') || /^[a-zA-Z][a-zA-Z\d+\-.]*:(?!\/\/)/.test(url)
+}
+
+export function isAbsoluteUrl(url: string): boolean {
   return /^[a-zA-Z][a-zA-Z\d+\-.]*:\/\//.test(url)
 }
 
