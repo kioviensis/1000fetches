@@ -170,8 +170,6 @@ export function createHttpRequest<TSerializedBody = unknown>(
           })
         : undefined
 
-      errorContext.url = resolvedPath
-
       const resolvedOptions = resolveRequestOptions({
         defaultHeaders,
         defaultTimeout,

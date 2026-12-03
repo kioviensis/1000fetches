@@ -47,13 +47,6 @@ export async function processResponse<T = unknown>(
   const finalType = options.responseType ?? detectResponseType(response)
   serializationContext.responseType = finalType
   let fallbackText: string | undefined
-  const fallbackBody =
-    options.tolerateParseError === true &&
-    (finalType === 'blob' ||
-      finalType === 'arrayBuffer' ||
-      finalType === 'formData')
-      ? response.clone()
-      : undefined
 
   try {
     if (finalType === 'json') {
@@ -93,9 +86,13 @@ export async function processResponse<T = unknown>(
       data = ''
     } else if (fallbackText !== undefined) {
       data = fallbackText
-    } else if (fallbackBody) {
+    } else if (
+      finalType === 'blob' ||
+      finalType === 'arrayBuffer' ||
+      finalType === 'formData'
+    ) {
       try {
-        data = await fallbackBody.text()
+        data = await response.clone().text()
       } catch {
         data = ''
       }
