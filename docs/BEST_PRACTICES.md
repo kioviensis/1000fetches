@@ -332,7 +332,7 @@ const apiClient = createHttpClient({
 
 ### ✅ DO: Use Appropriate Timeouts
 
-`timeout` accepts a positive finite number of milliseconds. `timeout: 0` or an omitted timeout means **no deadline**. Invalid values (`NaN`, `Infinity`, negative, above `2147483647`) throw `InvalidTimeoutError` at client creation or at call time. With retries enabled, the deadline covers the whole chain: all attempts plus backoff sleeps.
+`timeout` accepts a positive finite number of milliseconds. `timeout: 0` means **no deadline**; an omitted timeout uses the client default of `30000` ms. Invalid values (`NaN`, `Infinity`, negative, above `2147483647`) throw `InvalidTimeoutError` at client creation or at call time. With retries enabled, the deadline covers the whole chain: all attempts plus backoff sleeps.
 
 ```typescript
 // Different timeouts for different operations

@@ -11,7 +11,7 @@ export const api = createHttpClient({
 })
 ```
 
-`timeout` is validated at creation and per call: non-number, non-finite, negative, and values above `2147483647` throw `InvalidTimeoutError`. `timeout: 0` or an omitted timeout means no deadline.
+`timeout` is validated at creation and per call: non-number, non-finite, negative, and values above `2147483647` throw `InvalidTimeoutError`. `timeout: 0` means no deadline; an omitted timeout defaults to `30000` ms.
 
 ## Dynamic Defaults
 

@@ -31,7 +31,9 @@ it('observes HttpError failures with the request context', async () => {
     }) as ErrorObserver,
   })
 
-  const callerError = await expectRequestFailure<HttpError>(client.get('/users'))
+  const callerError = await expectRequestFailure<HttpError>(
+    client.get('/users')
+  )
 
   expect(observed).toHaveLength(1)
   expect(observed[0]?.error).toBeInstanceOf(HttpError)

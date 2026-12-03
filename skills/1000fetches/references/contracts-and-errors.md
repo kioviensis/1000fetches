@@ -31,9 +31,12 @@ await api.post('/transactions', input).contract({
 Status map keys must be concrete HTTP status codes or `default`. Success
 status maps accept concrete `2xx` and `3xx` status codes, such as `202` or
 `304`. Error status maps accept concrete `4xx` and `5xx` status codes, such as
-`400` or `409`. Do not use range keys such as `2xx`, `4xx`, or `5xx`.
+`400` or `409`. Do not use range keys such as `2xx`, `4xx`, or `5xx`. Note:
+a success-map `default` only rescues responses matched by a success validator
+installed from a concrete key — to rescue a status such as `304`, declare it
+with its own integer key.
 
-Handle specific errors with the exported guard predicates instead of `instanceof`: every error class is branded with `Symbol.for`, and the guards work in mixed CJS/ESM installs where `instanceof` fails. Available guards: `isHttpError`, `isNetworkError`, `isTimeoutError`, `isAbortError`, `isSerializationError`, `isSchemaValidationError` (also accepts `ContractValidationError`), `isContractValidationError`, `isInvalidContractError`, `isPathParameterError`, `isMiddlewareError`, `isInvalidSchemaError`, `isAsyncSchemaValidationError`, `isInvalidBaseUrlError`, and `isInvalidTimeoutError`. The umbrella guard `isClientError` matches every library error, including classes added later.
+Handle specific errors with the exported guard predicates instead of `instanceof`: every error class is branded with `Symbol.for`, and the guards work in mixed CJS/ESM installs where `instanceof` fails. Available guards: `isHttpError`, `isNetworkError`, `isTimeoutError`, `isAbortError`, `isSerializationError`, `isSchemaValidationError` (also accepts `ContractValidationError`), `isContractValidationError`, `isInvalidContractError`, `isPathParameterError`, `isMiddlewareError`, `isInvalidSchemaError`, `isAsyncSchemaValidationError`, `isInvalidBaseUrlError`, `isInvalidTimeoutError`, and `isInvalidRetryConfigError`. The umbrella guard `isClientError` matches every library error, including classes added later.
 
 ```ts
 try {

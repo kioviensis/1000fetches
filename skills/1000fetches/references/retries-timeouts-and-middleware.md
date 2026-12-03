@@ -20,7 +20,7 @@ await api.post('/payments', payment, { retry: false })
 
 ## Timeouts
 
-`timeout` is validated at client creation and per call: non-number, non-finite, negative, and values above `2147483647` throw `InvalidTimeoutError`. `timeout: 0` or an omitted timeout means no deadline — do not use `0` to force an instant abort; abort with a `signal` instead. When retries are enabled, one deadline covers the whole chain: all attempts, backoff sleeps, and response middleware.
+`timeout` is validated at client creation and per call: non-number, non-finite, negative, and values above `2147483647` throw `InvalidTimeoutError`. `timeout: 0` means no deadline (an omitted timeout defaults to `30000` ms) — do not use `0` to force an instant abort; abort with a `signal` instead. When retries are enabled, one deadline covers the whole chain: all attempts, backoff sleeps, and response middleware.
 
 Use timeouts at the client level for normal requests, dynamic defaults for route-shaped timeouts, and request options for one-off overrides.
 

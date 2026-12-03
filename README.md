@@ -92,14 +92,14 @@ With native Node `fetch`, requests must resolve to absolute URLs. Use an absolut
 ### ✔️ Production-Ready Quality
 
 - **Smart retry logic** — Opt-in exponential backoff for resilient requests
-- **Timeout and cancellation support** — Built-in `AbortController` integration; `timeout: 0` means no deadline
+- **Timeout and cancellation support** — Built-in `AbortController` integration; `timeout: 0` means no deadline, omitted defaults to 30 s
 - **Structured error handling** — `HttpError`, `NetworkError`, `TimeoutError` with full context
 - **Dynamic defaults and middleware** — Authentication, logging, transformations
 - **Minimalistic footprint** — Production features without the bloat
 
 ### ✔️ Engineer-Friendly DX
 
-- **Method-based API** — `api.get()`, `api.post()`, `api.put()`, `api.patch()`, `api.delete()`, and generic `api.request()` with full type safety
+- **Method-based API** — `api.get()`, `api.post()`, `api.put()`, `api.patch()`, `api.delete()`, `api.head()`, and generic `api.request()` with full type safety
 - **Contract-first validation** — Chain `.contract()` for runtime validation and automatic type inference
 - **Smart data extraction** — Chain `.data()` for direct value access without `.data` property
 - **Automatic response parsing** — JSON/text responses parsed automatically; unknown or missing content types read as `arrayBuffer` with JSON recovery under 1MB
@@ -180,7 +180,7 @@ const api = createHttpClient({
 
 ### Timeout and Deadline
 
-`timeout` is validated at client creation and per call: non-number, non-finite, negative, and values above `2147483647` throw `InvalidTimeoutError`. `timeout: 0` or an omitted `timeout` means **no deadline** — the request runs until the transport settles. When retries are enabled, one deadline covers the whole retry chain, including backoff sleeps, not each attempt separately.
+`timeout` is validated at client creation and per call: non-number, non-finite, negative, and values above `2147483647` throw `InvalidTimeoutError`. `timeout: 0` means **no deadline** — the request runs until the transport settles. An omitted `timeout` uses the client default of `30000` ms. When retries are enabled, one deadline covers the whole retry chain, including backoff sleeps, not each attempt separately.
 
 ### Error Handling
 
@@ -236,20 +236,20 @@ function createHttpClient(config?: HttpClientConfig)
 
 **Configuration Options:**
 
-| Option                 | Type                                                                                              | Description                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `baseUrl`              | `string`                                                                                          | Absolute or root-relative base URL                      |
-| `headers`              | `Record<string, string>`                                                                          | Default headers                                         |
-| `timeout`              | `number`                                                                                          | Deadline in milliseconds; `0`/omitted means no deadline |
-| `retry`                | `RetryOptions \| boolean`                                                                         | Opt-in retry configuration                              |
-| `fetch`                | `typeof fetch`                                                                                    | Custom fetch-compatible transport                       |
-| `serializeBody`        | `(body: TBody) => BodyInit \| null \| undefined`                                                  | Custom request body serializer                          |
-| `serializeParams`      | `(params) => string`                                                                              | Custom query parameter serializer                       |
-| `defaults`             | `(context) => RequestDefaults \| void \| Promise<RequestDefaults \| void>`                        | Dynamic request defaults                                |
-| `onRequestMiddleware`  | `(context: RequestContext) => RequestContext \| void \| Promise<RequestContext \| void>` \| array | Request middleware                                      |
-| `onResponseMiddleware` | `(response: ResponseType) => ResponseType \| Promise<ResponseType>` \| array                      | Response middleware                                     |
-| `onErrorMiddleware`    | `(error: unknown, context: { url, method, signal }) => void` \| array                             | Error observers                                         |
-| `schemaValidator`      | `SchemaValidator`                                                                                 | Custom schema validator                                 |
+| Option                 | Type                                                                                              | Description                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `baseUrl`              | `string`                                                                                          | Absolute or root-relative base URL                                                 |
+| `headers`              | `Record<string, string>`                                                                          | Default headers                                                                    |
+| `timeout`              | `number`                                                                                          | Deadline in milliseconds; `0` means no deadline; omitted uses the 30000 ms default |
+| `retry`                | `RetryOptions \| boolean`                                                                         | Opt-in retry configuration                                                         |
+| `fetch`                | `typeof fetch`                                                                                    | Custom fetch-compatible transport                                                  |
+| `serializeBody`        | `(body: TBody) => BodyInit \| null \| undefined`                                                  | Custom request body serializer                                                     |
+| `serializeParams`      | `(params) => string`                                                                              | Custom query parameter serializer                                                  |
+| `defaults`             | `(context) => RequestDefaults \| void \| Promise<RequestDefaults \| void>`                        | Dynamic request defaults                                                           |
+| `onRequestMiddleware`  | `(context: RequestContext) => RequestContext \| void \| Promise<RequestContext \| void>` \| array | Request middleware                                                                 |
+| `onResponseMiddleware` | `(response: ResponseType) => ResponseType \| Promise<ResponseType>` \| array                      | Response middleware                                                                |
+| `onErrorMiddleware`    | `(error: Error, context: { url, method, signal }) => void` \| array                               | Error observers                                                                    |
+| `schemaValidator`      | `SchemaValidator`                                                                                 | Custom schema validator                                                            |
 
 ### <samp>HTTP Methods</samp>
 
@@ -291,6 +291,12 @@ const patchedUser = await api
 await api.delete('/users/:id', {
   pathParams: { id: '123' },
 })
+
+// HEAD
+const meta = await api.head('/users/:id', {
+  pathParams: { id: '123' },
+})
+// meta.data 👉 undefined; headers and rawHeaders carry the metadata
 ```
 
 ### <samp>Request Options</samp>
@@ -355,7 +361,7 @@ interface ResponseType<T> {
   status: number // HTTP status code
   statusText: string // HTTP status text
   headers: HttpHeaders // Response headers as a flat record
-  rawHeaders: Headers // Native Headers; repeated set-cookie preserved via getSetCookie()
+  rawHeaders: Headers // Native Headers; repeated set-cookie preserved via getSetCookie(). Optional: response middleware may omit it
   method: HttpMethod
   url: string // Final URL
   raw: Response // Raw fetch Response
