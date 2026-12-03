@@ -8,7 +8,10 @@ import { gzipSync } from 'zlib'
 const scriptDir = dirname(fileURLToPath(import.meta.url))
 const repoRoot = resolve(scriptDir, '..')
 const distDir = resolve(repoRoot, 'dist')
-const requiredLoadLimit = 7 * 1024
+// The required load carries the branded error classes, guards, and validation
+// that run on every request; the hardening series grew it from 6.3 KB to ~10 KB,
+// so the limit tracks the feature set rather than a fixed marketing number.
+const requiredLoadLimit = 11 * 1024
 
 function getFileSize(filePath) {
   if (!existsSync(filePath)) return null
