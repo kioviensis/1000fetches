@@ -53,7 +53,7 @@ it('rejects with the caller reason object when the caller aborts during a slow b
 
   const error = await expectRequestFailure(pending)
   expect(error).toBeInstanceOf(AbortError)
-  expect((error as AbortError & { reason?: unknown }).reason).toBe(reason)
+  expect((error as AbortError).reason).toBe(reason)
 })
 
 it('cancels the late response body when the fetch settles after the caller aborted', async () => {
@@ -75,7 +75,7 @@ it('cancels the late response body when the fetch settles after the caller abort
 
   const error = await expectRequestFailure(pending)
   expect(error).toBeInstanceOf(AbortError)
-  expect((error as AbortError & { reason?: unknown }).reason).toEqual({
+  expect((error as AbortError).reason).toEqual({
     code: 'LEFT_THE_PAGE',
   })
 
@@ -99,7 +99,7 @@ it('keeps the caller custom object as the AbortError reason when the caller abor
 
   const error = await expectRequestFailure(pending)
   expect(error).toBeInstanceOf(AbortError)
-  expect((error as AbortError & { reason?: unknown }).reason).toBe(reason)
+  expect((error as AbortError).reason).toBe(reason)
 })
 
 it('keeps the caller Error message when the caller aborts mid-flight', async () => {
@@ -166,7 +166,7 @@ it('keeps the custom reason of a pre-aborted signal', async () => {
   )
 
   expect(error).toBeInstanceOf(AbortError)
-  expect((error as AbortError & { reason?: unknown }).reason).toBe(reason)
+  expect((error as AbortError).reason).toBe(reason)
 })
 
 it('still rejects with AbortError when the signal reason getter throws', async () => {

@@ -9,6 +9,7 @@ export {
   InvalidContractError,
   InvalidBaseUrlError,
   InvalidSchemaError,
+  InvalidTimeoutError,
   MiddlewareError,
   NetworkError,
   PathParameterError,

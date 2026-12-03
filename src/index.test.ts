@@ -7,6 +7,7 @@ import {
   InvalidBaseUrlError,
   InvalidContractError,
   InvalidSchemaError,
+  InvalidTimeoutError,
   MiddlewareError,
   NetworkError,
   PathParameterError,
@@ -60,6 +61,7 @@ it('exports the documented public runtime API from the root entry', () => {
   expect(InvalidBaseUrlError).toBeTypeOf('function')
   expect(InvalidContractError).toBeTypeOf('function')
   expect(InvalidSchemaError).toBeTypeOf('function')
+  expect(InvalidTimeoutError).toBeTypeOf('function')
   expect(MiddlewareError).toBeTypeOf('function')
   expect(NetworkError).toBeTypeOf('function')
   expect(PathParameterError).toBeTypeOf('function')

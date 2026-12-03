@@ -1,6 +1,7 @@
 import { SerializationError } from './errors'
 import type { HttpMethod, ResponseType } from './types'
 import { createErrorMessage } from './errors/handling'
+import { isSignalAborted, raceAbortSignal } from './request/abort'
 
 type ParsedResponse<T> = ResponseType<T> & {
   parseError?: SerializationError
@@ -13,6 +14,7 @@ export async function processResponse<T = unknown>(
     method: HttpMethod
     url: string
     tolerateParseError?: boolean
+    signal?: AbortSignal
   }
 ): Promise<ParsedResponse<T>> {
   const headers = Object.fromEntries(response.headers.entries())
@@ -45,40 +47,52 @@ export async function processResponse<T = unknown>(
 
   try {
     if (finalType === 'json') {
-      fallbackText = await responseBody.text()
+      fallbackText = await raceAbortSignal(responseBody.text(), options.signal)
       data = JSON.parse(fallbackText)
     } else if (finalType === 'text') {
-      data = await responseBody.text()
+      data = await raceAbortSignal(responseBody.text(), options.signal)
     } else if (finalType === 'blob') {
-      data = await responseBody.blob()
+      data = await raceAbortSignal(responseBody.blob(), options.signal)
     } else if (finalType === 'arrayBuffer') {
-      data = await responseBody.arrayBuffer()
+      data = await raceAbortSignal(responseBody.arrayBuffer(), options.signal)
     } else if (finalType === 'formData') {
-      data = await responseBody.formData()
+      data = await raceAbortSignal(responseBody.formData(), options.signal)
     } else {
-      fallbackText = await responseBody.text()
+      fallbackText = await raceAbortSignal(responseBody.text(), options.signal)
       data = parseJsonOrText(fallbackText)
     }
   } catch (error) {
-    parseError = new SerializationError(
-      createErrorMessage('Failed to parse response body', error),
-      error instanceof Error ? error : undefined
-    )
+    if (isSignalAborted(options.signal)) {
+      if (!options.tolerateParseError) {
+        throw error
+      }
 
-    if (!options.tolerateParseError) {
-      throw parseError
-    }
+      parseError = new SerializationError(
+        createErrorMessage('Failed to parse response body', error),
+        error instanceof Error ? error : undefined
+      )
+      data = ''
+    } else {
+      parseError = new SerializationError(
+        createErrorMessage('Failed to parse response body', error),
+        error instanceof Error ? error : undefined
+      )
 
-    if (fallbackText !== undefined) {
-      data = fallbackText
-    } else if (fallbackBody) {
-      try {
-        data = await fallbackBody.text()
-      } catch {
+      if (!options.tolerateParseError) {
+        throw parseError
+      }
+
+      if (fallbackText !== undefined) {
+        data = fallbackText
+      } else if (fallbackBody) {
+        try {
+          data = await fallbackBody.text()
+        } catch {
+          data = ''
+        }
+      } else {
         data = ''
       }
-    } else {
-      data = ''
     }
   }
 

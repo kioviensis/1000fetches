@@ -3,7 +3,10 @@ import { isReplayableBody } from './serialization'
 import {
   createCombinedSignal,
   createPreAbortedRequestError,
+  isSignalAborted,
   normalizeExecutionError,
+  raceAbortSignal,
+  readSignalReason,
   sleep,
 } from './abort'
 import { createHttpError, fetchWithNetworkError } from './fetchErrors'
@@ -60,13 +63,22 @@ export async function executeHttpRequestWithRetry<TResponse>({
   for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
     const controller = new AbortController()
     let didTimeout = false
-    const timeoutId = setTimeout(() => {
-      didTimeout = true
-      controller.abort()
-    }, timeout)
+    let timeoutId: ReturnType<typeof setTimeout> | undefined
+    if (timeout > 0) {
+      timeoutId = setTimeout(() => {
+        didTimeout = true
+        controller.abort()
+      }, timeout)
+    }
 
     const { signal: finalSignal, cleanup: cleanupSignal } =
       createCombinedSignal(signal, controller.signal)
+    const handleCallerAbort = () => {
+      if (timeoutId !== undefined) {
+        clearTimeout(timeoutId)
+      }
+    }
+    signal?.addEventListener('abort', handleCallerAbort, { once: true })
     let attemptCleanedUp = false
     const cleanupAttempt = () => {
       if (attemptCleanedUp) {
@@ -74,13 +86,16 @@ export async function executeHttpRequestWithRetry<TResponse>({
       }
 
       attemptCleanedUp = true
-      clearTimeout(timeoutId)
+      if (timeoutId !== undefined) {
+        clearTimeout(timeoutId)
+      }
+      signal?.removeEventListener('abort', handleCallerAbort)
       cleanupSignal()
     }
 
     try {
-      if (finalSignal?.aborted) {
-        throw createPreAbortedRequestError(finalSignal.reason)
+      if (isSignalAborted(finalSignal)) {
+        throw createPreAbortedRequestError(readSignalReason(finalSignal))
       }
 
       const requestInit: ExtendedRequestInit = {
@@ -88,10 +103,14 @@ export async function executeHttpRequestWithRetry<TResponse>({
         signal: finalSignal,
       }
 
-      const response = await fetchWithNetworkError(
-        fetchImplementation,
-        url,
-        requestInit
+      const response = await raceAbortSignal(
+        fetchWithNetworkError(fetchImplementation, url, requestInit),
+        finalSignal,
+        settled => {
+          if (settled instanceof Response) {
+            void settled.body?.cancel().catch(() => undefined)
+          }
+        }
       )
 
       const responseData = await processResponse<TResponse>(response, {
@@ -99,6 +118,7 @@ export async function executeHttpRequestWithRetry<TResponse>({
         method,
         url,
         tolerateParseError: !isExpectedStatus(response.status),
+        signal: finalSignal,
       })
 
       const finalResponse = await applyResponseMiddleware({

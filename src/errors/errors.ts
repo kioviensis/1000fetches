@@ -186,11 +186,19 @@ export class TimeoutError extends Error implements HttpClientError {
  */
 export class AbortError extends Error implements HttpClientError {
   public readonly name = 'AbortError'
+  public readonly reason?: unknown
   public override readonly cause?: Error
 
-  constructor(message = 'The operation was aborted', cause?: Error) {
+  constructor(
+    message = 'The operation was aborted',
+    cause?: Error,
+    reason?: unknown
+  ) {
     super(message, { cause })
     this.cause = cause
+    if (reason !== undefined) {
+      this.reason = reason
+    }
   }
 }
 
@@ -275,6 +283,20 @@ export class InvalidSchemaError extends SchemaDefinitionError {
 
 export class AsyncSchemaValidationError extends SchemaDefinitionError {
   public readonly name = 'AsyncSchemaValidationError'
+}
+
+export class InvalidTimeoutError extends Error implements HttpClientError {
+  public readonly name = 'InvalidTimeoutError'
+  public readonly timeout: unknown
+  public override readonly cause?: Error
+
+  constructor(timeout: unknown) {
+    super(
+      `Invalid timeout: ${String(timeout)}. Use a positive number of ` +
+        'milliseconds, 0 to disable the deadline, at most 2147483647.'
+    )
+    this.timeout = timeout
+  }
 }
 
 export class InvalidBaseUrlError extends Error implements HttpClientError {

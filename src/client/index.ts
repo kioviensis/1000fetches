@@ -6,6 +6,7 @@ import {
   validateResponsePromiseWithContract,
 } from '../contract'
 import { InvalidContractError } from '../errors'
+import { assertValidTimeout } from '../request/abort'
 import { validateAndNormalizeBaseUrl } from '../request/url'
 import { createSchemaValidator } from '../schema'
 import type { SchemaValidator } from '../schema'
@@ -147,6 +148,10 @@ function createContractableResponse<
 export function createHttpClient<TSerializedBody = unknown>(
   config: HttpClientConfig<TSerializedBody> = {}
 ) {
+  if (config.timeout !== undefined) {
+    assertValidTimeout(config.timeout)
+  }
+
   const validatedConfig: HttpClientConfig<TSerializedBody> = {
     ...config,
     baseUrl: validateAndNormalizeBaseUrl(config.baseUrl),

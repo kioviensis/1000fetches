@@ -10,6 +10,7 @@ import type {
   SerializeBody,
   SerializeParams,
 } from '../types'
+import { assertValidTimeout } from './abort'
 import {
   mergeFetchOptions,
   sanitizeFetchOptions,
@@ -57,6 +58,9 @@ export function resolveRequestOptions<
   defaults: RequestDefaults | void | undefined
   options: HttpRequestOptions<TBody, TParams>
 }): ResolvedRequestOptions {
+  const timeout = options.timeout ?? defaults?.timeout ?? defaultTimeout
+  assertValidTimeout(timeout)
+
   return {
     headers: createRequestHeaders(
       defaultHeaders,
@@ -65,7 +69,7 @@ export function resolveRequestOptions<
     ),
     params: mergeRequestParams(defaults?.params, options.params),
     fetchOptions: mergeRequestFetchOptions(defaults, options),
-    timeout: options.timeout ?? defaults?.timeout ?? defaultTimeout,
+    timeout,
     retry: options.retry ?? defaults?.retry,
     responseType: options.responseType ?? defaults?.responseType,
   }
