@@ -19,7 +19,7 @@ import { server } from '../../testing/setup'
 import { ResponseType } from '../../types'
 
 describe('retry config validation', () => {
-    it('rejects a negative maxRetries as InvalidRetryConfigError', async () => {
+  it('rejects a negative maxRetries as InvalidRetryConfigError', async () => {
     const retryClient = createHttpClient({
       baseUrl: 'https://api.example.com',
       fetch: (async () =>
@@ -635,12 +635,10 @@ it('stops retrying when Retry-After exceeds the max retry delay', async () => {
     },
   })
 
-  const error = await retryClient
-    .get('/retry-after-exceeds-max-delay')
-    .then(
-      () => undefined,
-      (caught: unknown) => caught
-    )
+  const error = await retryClient.get('/retry-after-exceeds-max-delay').then(
+    () => undefined,
+    (caught: unknown) => caught
+  )
 
   expect(error).toBeInstanceOf(HttpError)
   expect((error as HttpError).status).toBe(500)
@@ -1298,4 +1296,149 @@ describe('pre-parse retry decisions', () => {
 
 afterEach(() => {
   vi.useRealTimers()
+})
+
+it('stops retrying when a Retry-After HTTP date exceeds the max retry delay', async () => {
+  let callCount = 0
+  const retryClient = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: (async () => {
+      callCount += 1
+
+      if (callCount === 1) {
+        return new Response('{"error":"server"}', {
+          status: 500,
+          headers: {
+            'content-type': 'application/json',
+            'retry-after': new Date(Date.now() + 3_600_000).toUTCString(),
+          },
+        })
+      }
+
+      return new Response('{"success":true}', {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as typeof fetch,
+    retry: {
+      maxRetries: 3,
+      maxRetryDelay: 5_000,
+      retryDelay: 10,
+      retryStatusCodes: [500],
+    },
+  })
+
+  const error = await retryClient
+    .get('/retry-after-http-date-exceeds-max-delay')
+    .then(
+      () => undefined,
+      (caught: unknown) => caught
+    )
+
+  expect(error).toBeInstanceOf(HttpError)
+  expect((error as HttpError).status).toBe(500)
+  expect(callCount).toBe(1)
+})
+
+it('retries immediately when a Retry-After HTTP date is in the past', async () => {
+  let callCount = 0
+  const retryClient = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: (async () => {
+      callCount += 1
+
+      if (callCount === 1) {
+        return new Response('{"error":"server"}', {
+          status: 500,
+          headers: {
+            'content-type': 'application/json',
+            'retry-after': new Date(Date.now() - 1_000).toUTCString(),
+          },
+        })
+      }
+
+      return new Response('{"success":true}', {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as typeof fetch,
+    retry: {
+      maxRetries: 1,
+      retryDelay: 5_000,
+      backoffFactor: 1,
+      retryStatusCodes: [500],
+    },
+  })
+
+  const startedAt = Date.now()
+  const response = await retryClient.get('/retry-after-http-date-past')
+  const elapsed = Date.now() - startedAt
+
+  expect(response.status).toBe(200)
+  expect(callCount).toBe(2)
+  expect(elapsed).toBeLessThan(1_000)
+})
+
+it('applies equal jitter with the spied random value', async () => {
+  const seenDelays: number[] = []
+  const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0.5)
+
+  try {
+    const retryClient = createHttpClient({
+      baseUrl: 'https://api.example.com',
+      fetch: (async () =>
+        new Response('{"error":"server"}', {
+          status: 500,
+          headers: { 'content-type': 'application/json' },
+        })) as typeof fetch,
+      retry: {
+        maxRetries: 1,
+        retryDelay: 300,
+        backoffFactor: 1,
+        retryStatusCodes: [500],
+        jitter: 'equal',
+        onRetry: event => {
+          seenDelays.push(event.delay)
+        },
+      },
+    })
+
+    const error = await expectRequestFailure<HttpError>(
+      retryClient.get('/equal-jitter')
+    )
+
+    expect(error).toBeInstanceOf(HttpError)
+    expect(seenDelays).toEqual([225])
+  } finally {
+    randomSpy.mockRestore()
+  }
+})
+
+it('applies a custom jitter function to the backoff delay', async () => {
+  const seenDelays: number[] = []
+  const retryClient = createHttpClient({
+    baseUrl: 'https://api.example.com',
+    fetch: (async () =>
+      new Response('{"error":"server"}', {
+        status: 500,
+        headers: { 'content-type': 'application/json' },
+      })) as typeof fetch,
+    retry: {
+      maxRetries: 1,
+      retryDelay: 300,
+      backoffFactor: 1,
+      retryStatusCodes: [500],
+      jitter: delay => delay + 100,
+      onRetry: event => {
+        seenDelays.push(event.delay)
+      },
+    },
+  })
+
+  const error = await expectRequestFailure<HttpError>(
+    retryClient.get('/custom-jitter')
+  )
+
+  expect(error).toBeInstanceOf(HttpError)
+  expect(seenDelays).toEqual([400])
 })

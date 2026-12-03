@@ -90,3 +90,52 @@ it('attaches request context to response serialization errors', async () => {
   expect(serialized.url).toBe('https://api.example.com/data')
   expect(serialized.stage).toBe('response')
 })
+
+it('detects binary and form content types without an explicit responseType', async () => {
+  const cases: Array<{
+    contentType: string
+    body: BodyInit
+    assert: (data: unknown) => void
+  }> = [
+    {
+      contentType: 'application/pdf',
+      body: '%PDF-1.4',
+      assert: data => expect(data).toBeInstanceOf(ArrayBuffer),
+    },
+    {
+      contentType: 'image/png',
+      body: new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+      assert: data => expect(data).toBeInstanceOf(ArrayBuffer),
+    },
+    {
+      contentType: 'video/mp4',
+      body: new Uint8Array([0x00, 0x00, 0x00, 0x18]),
+      assert: data => expect(data).toBeInstanceOf(ArrayBuffer),
+    },
+    {
+      contentType: 'audio/ogg',
+      body: new Uint8Array([0x4f, 0x67, 0x67, 0x53]),
+      assert: data => expect(data).toBeInstanceOf(ArrayBuffer),
+    },
+    {
+      contentType: 'application/x-www-form-urlencoded',
+      body: 'a=1&b=2',
+      assert: data => {
+        expect(data).toBeInstanceOf(FormData)
+        expect((data as FormData).get('a')).toBe('1')
+        expect((data as FormData).get('b')).toBe('2')
+      },
+    },
+  ]
+
+  for (const { contentType, body, assert } of cases) {
+    const result = await call(
+      new Response(body, {
+        status: 200,
+        headers: { 'content-type': contentType },
+      })
+    )
+
+    assert(result.data)
+  }
+})
