@@ -75,6 +75,16 @@ Data: ${formatErrorData(data)}`
   }
 }
 
+const withRequestContext = (
+  message: string,
+  context?: { method?: string; url?: string }
+): string =>
+  context?.method !== undefined || context?.url !== undefined
+    ? `${message}\nRequest: ${context?.method ?? 'UNKNOWN'} ${
+        context?.url ?? ''
+      }`
+    : message
+
 export class NetworkError extends Error implements HttpClientError {
   public readonly name = 'NetworkError'
   public readonly [errorBrand] = 'NetworkError'
@@ -88,7 +98,7 @@ export class NetworkError extends Error implements HttpClientError {
     cause?: Error,
     context?: { method?: string; url?: string; timeoutMs?: number }
   ) {
-    super(message, { cause })
+    super(withRequestContext(message, context), { cause })
     this.cause = cause
     if (context?.method !== undefined) {
       this.method = context.method
@@ -204,7 +214,7 @@ export class TimeoutError extends Error implements HttpClientError {
     cause?: Error,
     context?: { method?: string; url?: string; timeoutMs?: number }
   ) {
-    super(message, { cause })
+    super(withRequestContext(message, context), { cause })
     this.cause = cause
     if (context?.method !== undefined) {
       this.method = context.method

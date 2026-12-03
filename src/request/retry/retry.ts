@@ -1,4 +1,9 @@
-import { HttpError, isHttpError, isNetworkError } from '../../errors'
+import {
+  HttpError,
+  InvalidRetryConfigError,
+  isHttpError,
+  isNetworkError,
+} from '../../errors'
 import { shouldLoadRetryPolicy } from './gate'
 import type {
   HttpMethod,
@@ -44,24 +49,57 @@ export function createRetryPolicy(
   }
 
   const clientRetryOptions =
-    typeof clientRetry === 'object' ? clientRetry : undefined
+    typeof clientRetry === 'object' && clientRetry !== null
+      ? stripUndefinedProperties(clientRetry)
+      : undefined
+
   const baseRetryOptions = {
     ...DEFAULT_RETRY_POLICY,
     ...clientRetryOptions,
   }
 
-  if (requestRetry === true) {
-    return baseRetryOptions
+  const mergedRetryOptions =
+    typeof requestRetry === 'object' && requestRetry !== null
+      ? { ...baseRetryOptions, ...stripUndefinedProperties(requestRetry) }
+      : baseRetryOptions
+
+  assertValidRetryConfig(mergedRetryOptions)
+
+  return mergedRetryOptions
+}
+
+function stripUndefinedProperties<T extends object>(source: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(source).filter(([, value]) => value !== undefined)
+  ) as Partial<T>
+}
+
+function assertValidRetryConfig(retryConfig: RetryPolicy): void {
+  if (!Number.isInteger(retryConfig.maxRetries) || retryConfig.maxRetries < 0) {
+    throw new InvalidRetryConfigError('maxRetries', retryConfig.maxRetries)
   }
 
-  if (typeof requestRetry === 'object') {
-    return {
-      ...baseRetryOptions,
-      ...requestRetry,
-    }
+  if (!isNonNegativeFiniteNumber(retryConfig.retryDelay)) {
+    throw new InvalidRetryConfigError('retryDelay', retryConfig.retryDelay)
   }
 
-  return baseRetryOptions
+  if (!isNonNegativeFiniteNumber(retryConfig.backoffFactor)) {
+    throw new InvalidRetryConfigError(
+      'backoffFactor',
+      retryConfig.backoffFactor
+    )
+  }
+
+  if (!isNonNegativeFiniteNumber(retryConfig.maxRetryDelay)) {
+    throw new InvalidRetryConfigError(
+      'maxRetryDelay',
+      retryConfig.maxRetryDelay
+    )
+  }
+}
+
+function isNonNegativeFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
 }
 
 export async function shouldRetry(
@@ -221,7 +259,8 @@ function applyJitter(
   attempt: number
 ): number {
   if (typeof jitter === 'function') {
-    return Math.max(0, jitter(delay, attempt))
+    const jittered = jitter(delay, attempt)
+    return Number.isFinite(jittered) ? Math.max(0, jittered) : 0
   }
 
   if (jitter === 'full') {

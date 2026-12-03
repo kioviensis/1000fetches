@@ -103,6 +103,10 @@ export function createHttpRequest<TSerializedBody = unknown>(
     onErrorMiddleware,
   } = config
   const defaultHeaders: HttpHeaders = callerHeaders ? { ...callerHeaders } : {}
+  const clientRetry =
+    typeof config.retry === 'object' && config.retry !== null
+      ? { ...config.retry }
+      : config.retry
   const usesNativeFetch = customFetch === undefined
 
   const asArray = <T>(value: T | T[]): T[] =>
@@ -162,7 +166,7 @@ export function createHttpRequest<TSerializedBody = unknown>(
             defaultHeaders,
             defaultTimeout,
             defaults,
-            retry: config.retry,
+            retry: clientRetry,
           })
         : undefined
 
@@ -221,7 +225,7 @@ export function createHttpRequest<TSerializedBody = unknown>(
       return await executeHttpRequestWithRetry<TResponse>({
         fetchImplementation: customFetch ?? globalThis.fetch,
         requestInit,
-        clientRetry: config.retry,
+        clientRetry,
         requestRetry: resolvedOptions.retry,
         url: requestContext.url,
         method: requestContext.method,

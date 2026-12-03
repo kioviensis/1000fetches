@@ -94,17 +94,20 @@ export async function executeHttpRequestWithRetry<TResponse>({
     signal?.removeEventListener('abort', handleCallerAbort)
   }
 
+  const classifyChainError = (error: unknown, signal?: AbortSignal): Error =>
+    normalizeExecutionError(error, {
+      deadlineFired,
+      finalSignal: signal,
+      method,
+      timeout,
+      url,
+    })
+
   const awaitBackoff = async (backoffDelay: number): Promise<void> => {
     try {
       await sleep(backoffDelay, chainController.signal)
     } catch (sleepError) {
-      throw normalizeExecutionError(sleepError, {
-        deadlineFired,
-        finalSignal: chainController.signal,
-        method,
-        timeout,
-        url,
-      })
+      throw classifyChainError(sleepError, chainController.signal)
     }
   }
 
@@ -199,13 +202,7 @@ export async function executeHttpRequestWithRetry<TResponse>({
 
         return finalResponse
       } catch (error) {
-        lastError = normalizeExecutionError(error, {
-          deadlineFired,
-          finalSignal,
-          method,
-          timeout,
-          url,
-        })
+        lastError = classifyChainError(error, finalSignal)
 
         if (attempt >= maxRetries || !retryHelpers) {
           throw lastError
@@ -213,17 +210,18 @@ export async function executeHttpRequestWithRetry<TResponse>({
 
         let retryDecision = false
         try {
-          retryDecision = await retryHelpers.shouldRetry(
-            lastError,
-            attempt,
-            mergedRetryOptions,
-            {
+          retryDecision = await raceAbortSignal(
+            retryHelpers.shouldRetry(lastError, attempt, mergedRetryOptions, {
               bodyReplayable,
               method,
               url,
-            }
+            }),
+            chainController.signal
           )
-        } catch {
+        } catch (decisionError) {
+          if (isSignalAborted(chainController.signal)) {
+            throw classifyChainError(decisionError, chainController.signal)
+          }
           retryDecision = false
         }
 
@@ -243,16 +241,22 @@ export async function executeHttpRequestWithRetry<TResponse>({
         releaseUnreadBody(response)
 
         try {
-          await retryHelpers.notifyRetry(mergedRetryOptions, {
-            bodyReplayable,
-            delay,
-            error: lastError,
-            method,
-            nextAttempt: attempt + 1,
-            retryCount: attempt,
-            url,
-          })
-        } catch {
+          await raceAbortSignal(
+            retryHelpers.notifyRetry(mergedRetryOptions, {
+              bodyReplayable,
+              delay,
+              error: lastError,
+              method,
+              nextAttempt: attempt + 1,
+              retryCount: attempt,
+              url,
+            }),
+            chainController.signal
+          )
+        } catch (notifyError) {
+          if (isSignalAborted(chainController.signal)) {
+            throw classifyChainError(notifyError, chainController.signal)
+          }
           // onRetry is an observer: its failure must not break the chain
         }
 

@@ -91,7 +91,7 @@ export function createRequestInit<TBody>({
   if (method === 'GET' || method === 'HEAD') {
     if (context.body !== undefined && context.body !== null) {
       throw new SerializationError(
-        `Request body is not allowed with ${method} requests`,
+        `Request body is not allowed with ${method} requests\nRequest: ${method} ${context.url}`,
         undefined,
         { method, url: context.url, stage: 'body' }
       )
